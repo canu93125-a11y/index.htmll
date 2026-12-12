@@ -1,0 +1,2496 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chess Platform</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+<style>
+:root {
+  --bg: #f2f3f7; --surface: #ffffff; --surface-2: #f7f8fb;
+  --text: #14161c; --text-muted: #6b7280; --border: #e5e7eb;
+  --accent: #6366f1; --accent-hover: #4f46e5;
+  --success: #10b981; --danger: #ef4444; --warning: #f59e0b;
+  --shadow: 0 4px 20px rgba(0,0,0,.08);
+  --sq-light: #f0d9b5; --sq-dark: #b58863;
+}
+[data-theme="dark"] {
+  --bg: #0d1017; --surface: #171b23; --surface-2: #1e232d;
+  --text: #e5e7eb; --text-muted: #8b93a3; --border: #262c38;
+  --accent: #818cf8; --accent-hover: #a5b4fc;
+  --success: #34d399; --danger: #f87171; --warning: #fbbf24;
+  --shadow: 0 4px 20px rgba(0,0,0,.4);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg); color: var(--text); min-height: 100vh;
+  transition: background .25s, color .25s; -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px;
+  transition: background .15s, border-color .15s, transform .1s; }
+button:hover { background: var(--surface-2); border-color: var(--accent); }
+button:active { transform: scale(.97); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+button.primary:hover { background: var(--accent-hover); }
+button.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+button.success { background: var(--success); color: #fff; border-color: var(--success); }
+
+#app { display: flex; flex-direction: column; min-height: 100vh; }
+header { display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 20px; background: var(--surface); border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 50; }
+.logo { font-weight: 700; font-size: 20px; letter-spacing: -0.5px; cursor: pointer; }
+.logo span { color: var(--accent); }
+nav { display: flex; gap: 4px; flex-wrap: wrap; }
+nav button { border: none; background: transparent; padding: 8px 12px; border-radius: 8px; }
+nav button.active { background: var(--surface-2); color: var(--accent); font-weight: 600; }
+nav button:hover { background: var(--surface-2); }
+.header-right { display: flex; gap: 10px; align-items: center; }
+.icon-btn { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; font-size: 18px; }
+
+main { flex: 1; padding: 24px; max-width: 1400px; margin: 0 auto; width: 100%; }
+.page { display: none; animation: fadeIn .3s ease-out; }
+.page.active { display: block; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+.hero { text-align: center; padding: 40px 20px 30px; }
+.hero h1 { font-size: 42px; margin-bottom: 12px; letter-spacing: -1px; }
+.hero h1 span { color: var(--accent); }
+.hero p { color: var(--text-muted); font-size: 17px; max-width: 600px; margin: 0 auto 30px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 20px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  padding: 22px; cursor: pointer; transition: transform .15s, border-color .15s, box-shadow .15s; text-align: left; }
+.card:hover { transform: translateY(-3px); border-color: var(--accent); box-shadow: var(--shadow); }
+.card-icon { font-size: 32px; margin-bottom: 12px; }
+.card h3 { font-size: 17px; margin-bottom: 6px; }
+.card p { color: var(--text-muted); font-size: 13px; }
+
+.play-layout { display: grid; grid-template-columns: minmax(280px, 1fr) 320px; gap: 24px; align-items: start; }
+@media (max-width: 900px) { .play-layout { grid-template-columns: 1fr; } }
+.board-column { display: flex; flex-direction: column; gap: 12px; }
+.player-card { display: flex; align-items: center; gap: 12px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
+.player-card.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.player-card .avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--surface-2); object-fit: cover; }
+.player-card .info { flex: 1; min-width: 0; }
+.player-card .name { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player-card .rating { color: var(--text-muted); font-size: 13px; }
+.player-card .clock { font-family: ui-monospace, monospace; font-size: 22px; font-weight: 700;
+  padding: 4px 12px; border-radius: 8px; background: var(--surface-2); min-width: 90px; text-align: center;
+  transition: background .2s, color .2s; }
+.player-card .clock.active { background: var(--accent); color: #fff; }
+.player-card .clock.low { background: var(--danger); color: #fff; animation: pulse 1s infinite; }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .75; } }
+
+.board-wrap { position: relative; width: 100%; aspect-ratio: 1; max-width: 640px; margin: 0 auto;
+  border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); }
+#board { position: absolute; inset: 0; display: grid;
+  grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); }
+#pieces { position: absolute; inset: 0; pointer-events: none; }
+
+.square { position: relative; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: filter .1s; }
+.square.light { background: var(--sq-light); }
+.square.dark { background: var(--sq-dark); }
+.square.last::after { content: ''; position: absolute; inset: 0;
+  background: rgba(255, 235, 59, .45); pointer-events: none; }
+.square.selected::before { content: ''; position: absolute; inset: 0;
+  background: rgba(99, 102, 241, .35); pointer-events: none; }
+.square.legal::after { content: ''; position: absolute; top: 50%; left: 50%;
+  width: 28%; height: 28%; transform: translate(-50%, -50%); border-radius: 50%;
+  background: rgba(0,0,0,.28); pointer-events: none; }
+.square.legal.capture::after { width: 88%; height: 88%; border-radius: 50%;
+  background: transparent; border: 5px solid rgba(0,0,0,.28); }
+.square.check::before { content: ''; position: absolute; inset: 0;
+  background: radial-gradient(circle, rgba(239,68,68,.7), transparent 70%); pointer-events: none; }
+.square .coord { position: absolute; font-size: 10px; font-weight: 700; color: rgba(0,0,0,.35);
+  pointer-events: none; user-select: none; }
+.square.dark .coord { color: rgba(255,255,255,.5); }
+.square .coord.file { right: 3px; bottom: 2px; }
+.square .coord.rank { left: 3px; top: 2px; }
+
+.piece { position: absolute; top: 0; left: 0; width: 12.5%; height: 12.5%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 3.4rem; line-height: 1; user-select: none; pointer-events: none;
+  transition: transform .25s cubic-bezier(.4,0,.2,1), opacity .3s ease-out;
+  will-change: transform; z-index: 2; }
+#pieces.no-anim .piece { transition: none !important; }
+.piece.white { color: #fff; text-shadow: 0 0 2px #000, 0 2px 3px rgba(0,0,0,.5); }
+.piece.black { color: #1a1a1a; text-shadow: 0 0 2px #fff, 0 2px 3px rgba(0,0,0,.3); }
+.piece.captured { opacity: 0; pointer-events: none; }
+
+.side-panel { display: flex; flex-direction: column; gap: 12px; }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+.panel h3 { font-size: 14px; color: var(--text-muted); margin-bottom: 10px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: .5px; }
+.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.controls button { padding: 10px; font-size: 13px; }
+.controls button.wide { grid-column: span 2; }
+
+.move-list { max-height: 280px; overflow-y: auto; font-family: ui-monospace, monospace; font-size: 13px;
+  display: grid; grid-template-columns: 32px 1fr 1fr; gap: 2px 6px; }
+.move-list .num { color: var(--text-muted); }
+.move-list .mv { padding: 3px 6px; border-radius: 4px; cursor: pointer; transition: background .1s; }
+.move-list .mv:hover { background: var(--surface-2); }
+.move-list .mv.current { background: var(--accent); color: #fff; }
+.move-list .empty { color: var(--text-muted); text-align: center; padding: 20px; grid-column: span 3; }
+
+.bot-select { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); }
+
+.profile-header { display: flex; gap: 20px; align-items: center; margin-bottom: 30px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; flex-wrap: wrap; }
+.avatar-wrap { position: relative; }
+.avatar-wrap .avatar { width: 100px; height: 100px; border-radius: 50%;
+  object-fit: cover; background: var(--surface-2); border: 3px solid var(--accent); }
+.avatar-wrap .avatar-edit { position: absolute; bottom: 0; right: 0; width: 32px; height: 32px;
+  border-radius: 50%; padding: 0; display: grid; place-items: center; font-size: 14px;
+  background: var(--accent); color: #fff; border: 2px solid var(--surface); }
+.profile-info { flex: 1; min-width: 200px; }
+.profile-info h1 { font-size: 26px; margin-bottom: 6px; }
+.profile-info p { color: var(--text-muted); font-size: 14px; margin-bottom: 10px; }
+
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.stat { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; text-align: center; }
+.stat-label { display: block; color: var(--text-muted); font-size: 12px; margin-bottom: 6px;
+  text-transform: uppercase; letter-spacing: .5px; }
+.stat-value { font-size: 24px; font-weight: 700; color: var(--accent); }
+
+.ratings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.rating-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.rating-card .rc-name { color: var(--text-muted); font-size: 13px; margin-bottom: 4px; }
+.rating-card .rc-value { font-size: 28px; font-weight: 700; }
+.rating-card .rc-games { color: var(--text-muted); font-size: 12px; margin-top: 4px; }
+
+.chart-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 20px; margin-top: 20px; }
+.chart-wrap h2 { font-size: 15px; color: var(--text-muted); margin-bottom: 12px; font-weight: 600; }
+#rating-chart { width: 100%; height: 200px; }
+#rating-chart .line { fill: none; stroke: var(--accent); stroke-width: 2; }
+#rating-chart .area { fill: var(--accent); opacity: .1; }
+#rating-chart .axis { stroke: var(--border); stroke-width: 1; }
+#rating-chart .dot { fill: var(--accent); }
+#rating-chart text { fill: var(--text-muted); font-size: 10px; }
+
+.lb-table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: 12px; overflow: hidden; }
+.lb-table th, .lb-table td { padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--border); }
+.lb-table th { background: var(--surface-2); font-size: 12px; text-transform: uppercase; color: var(--text-muted); }
+.lb-table tr:last-child td { border-bottom: none; }
+.lb-table tr.me { background: rgba(99,102,241,.1); }
+.lb-rank { font-weight: 700; color: var(--accent); }
+.lb-user { display: flex; align-items: center; gap: 10px; }
+.lb-user img { width: 32px; height: 32px; border-radius: 50%; background: var(--surface-2); }
+
+.settings-group { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+.settings-group h2 { font-size: 16px; margin-bottom: 14px; }
+.setting-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0;
+  border-bottom: 1px solid var(--border); }
+.setting-row:last-child { border-bottom: none; }
+.setting-row label { font-size: 14px; }
+.skin-choices { display: flex; gap: 8px; flex-wrap: wrap; }
+.skin-btn { width: 44px; height: 44px; padding: 0; border-radius: 8px; overflow: hidden;
+  display: grid; grid-template-columns: 1fr 1fr; border: 2px solid var(--border); }
+.skin-btn.active { border-color: var(--accent); }
+.skin-btn .cell { width: 100%; height: 100%; }
+
+.modal-backdrop { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.55);
+  display: grid; place-items: center; padding: 20px; animation: fadeIn .2s ease-out; }
+.modal { background: var(--surface); border-radius: 16px; padding: 28px; max-width: 500px; width: 100%;
+  box-shadow: 0 20px 60px rgba(0,0,0,.4); animation: scaleIn .3s cubic-bezier(.34,1.56,.64,1); }
+@keyframes scaleIn { from { transform: scale(.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.modal h2 { margin-bottom: 16px; }
+.modal .actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+
+.promotion-modal .promotion-choices { display: flex; gap: 12px; justify-content: center; margin-top: 16px; }
+.promotion-modal .promotion-choices button { width: 70px; height: 70px; font-size: 40px; padding: 0;
+  display: grid; place-items: center; border-radius: 12px; }
+.promotion-modal .promotion-choices button:hover { background: var(--surface-2); border-color: var(--accent); }
+
+.result-modal { text-align: center; }
+.result-modal .result-title { font-size: 28px; margin-bottom: 8px; }
+.result-modal .result-delta { font-size: 22px; font-weight: 700; margin: 12px 0; }
+.result-modal .result-delta.positive { color: var(--success); }
+.result-modal .result-delta.negative { color: var(--danger); }
+.result-modal .result-delta.neutral { color: var(--text-muted); }
+
+.crop-viewport { position: relative; width: 100%; max-width: 300px; aspect-ratio: 1; margin: 16px auto;
+  background: #222; border-radius: 8px; overflow: hidden; cursor: grab; touch-action: none; }
+.crop-viewport:active { cursor: grabbing; }
+.crop-viewport img { position: absolute; pointer-events: none; user-select: none; max-width: none; }
+.crop-viewport .crop-mask { position: absolute; inset: 0; pointer-events: none;
+  box-shadow: 0 0 0 9999px rgba(0,0,0,.55); border-radius: 50%; }
+.crop-viewport .crop-mask::after { content: ''; position: absolute; inset: 0; border-radius: 50%;
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,.6); }
+
+#toast-container { position: fixed; top: 70px; right: 20px; z-index: 200;
+  display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.toast { background: var(--surface); border-left: 4px solid var(--accent);
+  padding: 12px 16px; border-radius: 8px; box-shadow: var(--shadow);
+  font-size: 14px; max-width: 320px; animation: slideIn .3s ease-out; pointer-events: auto; }
+.toast.success { border-color: var(--success); }
+.toast.error { border-color: var(--danger); }
+.toast.info { border-color: var(--warning); }
+.toast.leaving { animation: slideOut .3s ease-out forwards; }
+@keyframes slideIn { from { transform: translateX(120%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes slideOut { from { transform: translateX(0); opacity: 1; } to { transform: translateX(120%); opacity: 0; } }
+
+.thinking-overlay { position: absolute; inset: 0; display: grid; place-items: center;
+  background: rgba(0,0,0,.25); border-radius: 12px; pointer-events: none;
+  opacity: 0; transition: opacity .2s; }
+.thinking-overlay.show { opacity: 1; }
+.thinking-spinner { width: 48px; height: 48px; border-radius: 50%;
+  border: 4px solid rgba(255,255,255,.2); border-top-color: var(--accent);
+  animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ONLINE */
+.online-badge { display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.online-badge.connected { background: rgba(16,185,129,.15); color: var(--success); }
+.online-badge.connecting { background: rgba(245,158,11,.15); color: var(--warning); }
+.online-badge.disconnected { background: rgba(239,68,68,.15); color: var(--danger); }
+.online-badge::before { content: '●'; }
+
+#chat-panel { display: none; }
+#chat-panel.visible { display: block; }
+#chat-messages { max-height: 180px; overflow-y: auto; font-size: 13px;
+  display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.chat-msg { padding: 4px 8px; border-radius: 8px; background: var(--surface-2);
+  word-wrap: break-word; max-width: 90%; }
+.chat-msg.mine { align-self: flex-end; background: var(--accent); color: #fff; }
+.chat-msg .who { font-size: 10px; opacity: .7; display: block; margin-bottom: 2px; }
+
+.room-code-display {
+  font-family: ui-monospace, monospace; font-size: 22px; font-weight: 700;
+  padding: 14px; background: var(--surface-2); border-radius: 10px;
+  text-align: center; letter-spacing: 2px; margin-bottom: 12px;
+  border: 2px dashed var(--accent);
+}
+
+.room-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+@media (max-width: 640px) {
+  main { padding: 14px; }
+  .hero h1 { font-size: 28px; }
+  .hero p { font-size: 15px; }
+  .player-card .clock { font-size: 18px; min-width: 75px; }
+  .piece { font-size: 2.6rem; }
+  nav button { padding: 6px 8px; font-size: 13px; }
+  .logo { font-size: 16px; }
+  .room-code-display { font-size: 16px; }
+}
+
+footer { padding: 20px; text-align: center; color: var(--text-muted); font-size: 12px;
+  border-top: 1px solid var(--border); margin-top: 40px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo" onclick="showPage('home')">♟ <span>Chess</span>Platform</div>
+    <nav id="main-nav">
+      <button data-page-btn="home" class="active">Главная</button>
+      <button data-page-btn="play">Играть</button>
+      <button data-page-btn="online">🌐 Онлайн</button>
+      <button data-page-btn="profile">Профиль</button>
+      <button data-page-btn="leaderboard">Рейтинг</button>
+      <button data-page-btn="settings">Настройки</button>
+    </nav>
+    <div class="header-right">
+      <button class="icon-btn" id="theme-toggle" title="Сменить тему">🌙</button>
+    </div>
+  </header>
+  <main>
+    <section class="page active" data-page="home">
+      <div class="hero">
+        <h1>Добро пожаловать, <span id="home-name">Гость</span>!</h1>
+        <p>Играйте с ботами, с реальными людьми онлайн или вдвоём на одном устройстве.</p>
+        <div class="cards">
+          <div class="card" onclick="showPage('online')">
+            <div class="card-icon">🌐</div>
+            <h3>Онлайн с другом</h3>
+            <p>P2P через WebRTC — без сервера, работают ссылки и коды</p>
+          </div>
+          <div class="card" onclick="startBotGame()">
+            <div class="card-icon">🤖</div>
+            <h3>Играть с ботом</h3>
+            <p>8 уровней от 800 до 2200+ ЭЛО с адаптацией под ваш рейтинг</p>
+          </div>
+          <div class="card" onclick="startLocalGame()">
+            <div class="card-icon">👥</div>
+            <h3>Два игрока</h3>
+            <p>Играйте вдвоём на одном устройстве</p>
+          </div>
+          <div class="card" onclick="showPage('profile')">
+            <div class="card-icon">📊</div>
+            <h3>Моя статистика</h3>
+            <p>Рейтинг, история партий и график роста</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" data-page="play">
+      <div class="play-layout">
+        <div class="board-column">
+          <div class="player-card" id="player-top">
+            <img class="avatar" id="top-avatar" src="" alt="">
+            <div class="info">
+              <div class="name" id="top-name">—</div>
+              <div class="rating" id="top-rating">—</div>
+            </div>
+            <div class="clock" id="top-clock">—:—</div>
+          </div>
+          <div class="board-wrap">
+            <div id="board"></div>
+            <div id="pieces"></div>
+            <div class="thinking-overlay" id="thinking-overlay">
+              <div class="thinking-spinner"></div>
+            </div>
+          </div>
+          <div class="player-card active" id="player-bottom">
+            <img class="avatar" id="bottom-avatar" src="" alt="">
+            <div class="info">
+              <div class="name" id="bottom-name">Вы</div>
+              <div class="rating" id="bottom-rating">—</div>
+            </div>
+            <div class="clock" id="bottom-clock">—:—</div>
+          </div>
+        </div>
+
+        <div class="side-panel">
+          <div class="panel">
+            <h3>Управление</h3>
+            <div class="controls">
+              <button class="wide primary" id="btn-new-game">Новая партия</button>
+              <button id="btn-flip">Перевернуть</button>
+              <button id="btn-resign" class="danger">Сдаться</button>
+              <button id="btn-draw">Ничья</button>
+              <button id="btn-undo">Отменить</button>
+            </div>
+          </div>
+          <div class="panel" id="online-info-panel" style="display:none">
+            <h3>Онлайн</h3>
+            <span class="online-badge connected" id="conn-badge">Подключено</span>
+            <div style="margin-top:8px;font-size:12px;color:var(--text-muted)" id="conn-details"></div>
+          </div>
+          <div class="panel">
+            <h3>Настройки партии</h3>
+            <label style="display:block;font-size:12px;color:var(--text-muted);margin-bottom:4px">Контроль времени</label>
+            <select id="time-control" class="bot-select" style="margin-bottom:10px">
+              <option value="bullet">Пуля (1+1)</option>
+              <option value="blitz" selected>Блиц (3+2)</option>
+              <option value="rapid">Рапид (10+5)</option>
+              <option value="classical">Классика (30+30)</option>
+            </select>
+            <label style="display:block;font-size:12px;color:var(--text-muted);margin-bottom:4px">Уровень бота</label>
+            <select id="bot-level" class="bot-select"></select>
+          </div>
+          <div class="panel">
+            <h3>Ходы</h3>
+            <div class="move-list" id="move-list"></div>
+          </div>
+          <div class="panel" id="chat-panel">
+            <h3>Чат</h3>
+            <div id="chat-messages"></div>
+            <div style="display:flex;gap:6px">
+              <input type="text" id="chat-input" placeholder="Сообщение..." maxlength="200"
+                style="flex:1;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:13px">
+              <button id="chat-send" style="padding:6px 12px;font-size:13px">→</button>
+            </div>
+          </div>
+          <div class="panel">
+            <h3>Статус</h3>
+            <div id="game-status" style="font-size:14px;color:var(--text-muted)">Начните новую партию</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" data-page="online">
+      <h1 style="margin-bottom:20px">🌐 Онлайн-игра</h1>
+
+      <div id="online-lobby">
+        <div class="settings-group">
+          <h2>🎯 Быстрый поиск</h2>
+          <p style="color:var(--text-muted);font-size:13px;margin-bottom:12px">
+            Подберём соперника с рейтингом ±200 в режиме:
+          </p>
+          <select id="online-tc" class="bot-select" style="max-width:220px;margin-bottom:12px">
+            <option value="bullet">Пуля</option>
+            <option value="blitz" selected>Блиц</option>
+            <option value="rapid">Рапид</option>
+            <option value="classical">Классика</option>
+          </select>
+          <div><button class="primary" id="btn-quick-match">Искать соперника</button></div>
+        </div>
+
+        <div class="settings-group">
+          <h2>🔗 Создать приватную комнату</h2>
+          <p style="color:var(--text-muted);font-size:13px;margin-bottom:12px">
+            Получите код и отправьте другу — игра начнётся, как только он подключится.
+          </p>
+          <button class="primary" id="btn-create-room">Создать комнату</button>
+        </div>
+
+        <div class="settings-group">
+          <h2>🚪 Войти по коду</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input type="text" id="join-room-input" placeholder="Код комнаты (например, chess-a1b2c3)"
+              style="flex:1;min-width:220px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--text)">
+            <button class="primary" id="btn-join-room">Войти</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="online-status" style="display:none">
+        <div class="settings-group">
+          <h2 id="online-status-title">Ожидание...</h2>
+          <p id="online-status-text" style="color:var(--text-muted);font-size:13px;margin-bottom:12px"></p>
+          <div id="online-room-code" style="display:none">
+            <div class="room-code-display" id="room-code-display"></div>
+            <div class="room-actions">
+              <button id="btn-copy-code">📋 Скопировать код</button>
+              <button id="btn-copy-link">🔗 Скопировать ссылку</button>
+            </div>
+          </div>
+          <div style="margin-top:16px">
+            <button class="danger" id="btn-cancel-search">Отменить</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-group">
+        <h2>ℹ️ Как это работает</h2>
+        <p style="color:var(--text-muted);font-size:13px;line-height:1.6">
+          Соединение устанавливается напрямую между браузерами через WebRTC (P2P).
+          Сигналинг — через публичный PeerJS-сервер, сам игровой трафик идёт напрямую.
+          Каждый ход валидируется chess.js на обеих сторонах — нелегальный ход приведёт к разрыву.
+        </p>
+      </div>
+    </section>
+
+    <section class="page" data-page="profile">
+      <div class="profile-header">
+        <div class="avatar-wrap">
+          <img class="avatar" id="profile-avatar" src="" alt="">
+          <button class="avatar-edit" id="change-avatar-btn" title="Изменить аватар">✎</button>
+        </div>
+        <div class="profile-info">
+          <h1><span id="profile-country">🌍</span> <span id="profile-name">Гость</span></h1>
+          <p id="profile-bio">Нажмите «Редактировать», чтобы заполнить профиль</p>
+          <button id="edit-profile-btn">Редактировать</button>
+        </div>
+      </div>
+      <div class="stats-grid">
+        <div class="stat"><span class="stat-label">Партий</span><span class="stat-value" id="stat-games">0</span></div>
+        <div class="stat"><span class="stat-label">Побед</span><span class="stat-value" id="stat-wins">0</span></div>
+        <div class="stat"><span class="stat-label">Поражений</span><span class="stat-value" id="stat-losses">0</span></div>
+        <div class="stat"><span class="stat-label">Ничьих</span><span class="stat-value" id="stat-draws">0</span></div>
+        <div class="stat"><span class="stat-label">Лучшая серия</span><span class="stat-value" id="stat-streak">0</span></div>
+      </div>
+      <div class="ratings-grid" id="ratings-grid"></div>
+      <div class="chart-wrap">
+        <h2>Рейтинг (последние 30 партий)</h2>
+        <svg id="rating-chart" viewBox="0 0 600 200" preserveAspectRatio="none"></svg>
+      </div>
+    </section>
+
+    <section class="page" data-page="leaderboard">
+      <h1 style="margin-bottom:20px">🏆 Таблица лидеров</h1>
+      <select id="lb-category" class="bot-select" style="max-width:200px;margin-bottom:16px">
+        <option value="blitz">Блиц</option>
+        <option value="bullet">Пуля</option>
+        <option value="rapid">Рапид</option>
+        <option value="classical">Классика</option>
+      </select>
+      <table class="lb-table" id="lb-table">
+        <thead><tr><th>#</th><th>Игрок</th><th>Рейтинг</th><th>Партий</th></tr></thead>
+        <tbody id="lb-body"></tbody>
+      </table>
+    </section>
+
+    <section class="page" data-page="settings">
+      <h1 style="margin-bottom:20px">⚙️ Настройки</h1>
+      <div class="settings-group">
+        <h2>Оформление</h2>
+        <div class="setting-row">
+          <label>Тёмная тема</label>
+          <input type="checkbox" id="set-theme" style="width:20px;height:20px">
+        </div>
+        <div class="setting-row" style="flex-direction:column;align-items:flex-start;gap:10px">
+          <label>Скин доски</label>
+          <div class="skin-choices" id="skin-choices"></div>
+        </div>
+      </div>
+      <div class="settings-group">
+        <h2>Игра</h2>
+        <div class="setting-row">
+          <label>Звуковые эффекты</label>
+          <input type="checkbox" id="set-sound" style="width:20px;height:20px">
+        </div>
+        <div class="setting-row">
+          <label>Подсветка легальных ходов</label>
+          <input type="checkbox" id="set-hints" style="width:20px;height:20px">
+        </div>
+        <div class="setting-row">
+          <label>Анимация фигур</label>
+          <input type="checkbox" id="set-anim" style="width:20px;height:20px">
+        </div>
+      </div>
+      <div class="settings-group">
+        <h2>Аккаунт</h2>
+        <div class="setting-row">
+          <label>Сбросить весь прогресс</label>
+          <button class="danger" id="reset-btn">Сбросить</button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer>
+    ♟ Chess Platform — single-file edition · Онлайн через WebRTC (PeerJS).
+  </footer>
+</div>
+
+<div id="toast-container"></div>
+<div id="modal-root"></div>
+
+<script>
+/* =====================================================
+   CONSTANTS
+===================================================== */
+const PIECE_SYMBOLS = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+const PIECE_VALUES = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+const BOT_LEVELS = [
+  { elo: 800,  depth: 1, blunder: 0.40, name: 'Новичок' },
+  { elo: 1000, depth: 1, blunder: 0.30, name: 'Любитель' },
+  { elo: 1200, depth: 2, blunder: 0.22, name: 'Клубный' },
+  { elo: 1400, depth: 2, blunder: 0.14, name: 'Уверенный' },
+  { elo: 1600, depth: 2, blunder: 0.09, name: 'Продвинутый' },
+  { elo: 1800, depth: 3, blunder: 0.05, name: 'Эксперт' },
+  { elo: 2000, depth: 3, blunder: 0.02, name: 'Мастер' },
+  { elo: 2200, depth: 3, blunder: 0.00, name: 'Гроссмейстер' },
+];
+const SKINS = {
+  classic: { light: '#f0d9b5', dark: '#b58863' },
+  green:   { light: '#eeeed2', dark: '#769656' },
+  blue:    { light: '#dee3e6', dark: '#8ca2ad' },
+  purple:  { light: '#e8dfee', dark: '#8470a0' },
+};
+const TIME_CONTROLS = {
+  bullet:    { name: 'Пуля',     category: 'bullet',    initial: 60,   increment: 1  },
+  blitz:     { name: 'Блиц',     category: 'blitz',     initial: 180,  increment: 2  },
+  rapid:     { name: 'Рапид',    category: 'rapid',     initial: 600,  increment: 5  },
+  classical: { name: 'Классика', category: 'classical', initial: 1800, increment: 30 },
+};
+const COUNTRIES = ['🌍','🇷🇺','🇺🇸','🇬🇧','🇩🇪','🇫🇷','🇪🇸','🇮🇹','🇯🇵','🇨🇳','🇧🇷','🇮🇳','🇺🇦','🇰🇿','🇵🇱','🇳🇱'];
+
+const PST = {
+  p: [[0,0,0,0,0,0,0,0],[50,50,50,50,50,50,50,50],[10,10,20,30,30,20,10,10],[5,5,10,25,25,10,5,5],[0,0,0,20,20,0,0,0],[5,-5,-10,0,0,-10,-5,5],[5,10,10,-20,-20,10,10,5],[0,0,0,0,0,0,0,0]],
+  n: [[-50,-40,-30,-30,-30,-30,-40,-50],[-40,-20,0,0,0,0,-20,-40],[-30,0,10,15,15,10,0,-30],[-30,5,15,20,20,15,5,-30],[-30,0,15,20,20,15,0,-30],[-30,5,10,15,15,10,5,-30],[-40,-20,0,5,5,0,-20,-40],[-50,-40,-30,-30,-30,-30,-40,-50]],
+  b: [[-20,-10,-10,-10,-10,-10,-10,-20],[-10,0,0,0,0,0,0,-10],[-10,0,5,10,10,5,0,-10],[-10,5,5,10,10,5,5,-10],[-10,0,10,10,10,10,0,-10],[-10,10,10,10,10,10,10,-10],[-10,5,0,0,0,0,5,-10],[-20,-10,-10,-10,-10,-10,-10,-20]],
+  r: [[0,0,0,0,0,0,0,0],[5,10,10,10,10,10,10,5],[-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],[0,0,0,5,5,0,0,0]],
+  q: [[-20,-10,-10,-5,-5,-10,-10,-20],[-10,0,0,0,0,0,0,-10],[-10,0,5,5,5,5,0,-10],[-5,0,5,5,5,5,0,-5],[0,0,5,5,5,5,0,-5],[-10,5,5,5,5,5,0,-10],[-10,0,5,0,0,0,0,-10],[-20,-10,-10,-5,-5,-10,-10,-20]],
+  k: [[-30,-40,-40,-50,-50,-40,-40,-30],[-30,-40,-40,-50,-50,-40,-40,-30],[-30,-40,-40,-50,-50,-40,-40,-30],[-30,-40,-40,-50,-50,-40,-40,-30],[-20,-30,-30,-40,-40,-30,-30,-20],[-10,-20,-20,-20,-20,-20,-20,-10],[20,20,0,0,0,0,20,20],[20,30,10,0,0,10,30,20]],
+};
+
+/* =====================================================
+   STATE
+===================================================== */
+const state = {
+  page: 'home',
+  chess: new Chess(),
+  moveHistory: [],
+  pieces: [],
+  nextPieceId: 1,
+  selected: null,
+  legalMoves: [],
+  lastMove: null,
+  playerColor: 'w',
+  orientation: 'w',
+  mode: 'bot',
+  botLevel: 4,
+  botColor: 'b',
+  gameActive: false,
+  gameOver: false,
+  clocks: { w: 0, b: 0 },
+  increment: 0,
+  activeColor: 'w',
+  timeCategory: 'blitz',
+  timerInterval: null,
+  timerRunning: false,
+  lastTick: 0,
+  snapshots: [],
+  viewIndex: -1,
+  promotionPending: null,
+  settings: null,
+  user: null,
+  // Online
+  online: {
+    peer: null,
+    conn: null,
+    role: null,      // 'host' | 'guest'
+    roomId: null,
+    myColor: null,   // 'w' | 'b'
+    opponent: null,  // { username, rating, avatar }
+    connected: false,
+    rematchOffered: false,
+  },
+};
+
+/* =====================================================
+   STORAGE
+===================================================== */
+function defaultSettings() { return { theme: 'light', boardSkin: 'classic', sound: true, hints: true, anim: true }; }
+function loadSettings() {
+  try { return { ...defaultSettings(), ...JSON.parse(localStorage.getItem('chess.settings') || '{}') }; }
+  catch { return defaultSettings(); }
+}
+function saveSettings() { localStorage.setItem('chess.settings', JSON.stringify(state.settings)); }
+
+function defaultUser() {
+  return {
+    username: 'Гость_' + Math.floor(Math.random()*9000+1000),
+    avatar: null, country: '🌍', bio: '',
+    ratings: {
+      bullet: { value: 1200, games: 0 }, blitz: { value: 1200, games: 0 },
+      rapid: { value: 1200, games: 0 }, classical: { value: 1200, games: 0 },
+    },
+    wins: 0, losses: 0, draws: 0, streak: 0, bestStreak: 0,
+    ratingHistory: [], games: [],
+  };
+}
+function loadUser() {
+  try {
+    const raw = localStorage.getItem('chess.user');
+    if (!raw) return defaultUser();
+    const u = JSON.parse(raw);
+    const d = defaultUser();
+    const merged = { ...d, ...u, ratings: { ...d.ratings } };
+    if (u.ratings) for (const k of ['bullet','blitz','rapid','classical']) {
+      merged.ratings[k] = { ...d.ratings[k], ...(u.ratings[k] || {}) };
+    }
+    return merged;
+  } catch { return defaultUser(); }
+}
+function saveUser() { localStorage.setItem('chess.user', JSON.stringify(state.user)); }
+
+/* =====================================================
+   UTIL
+===================================================== */
+function $(sel, root = document) { return root.querySelector(sel); }
+function $$(sel, root = document) { return [...root.querySelectorAll(sel)]; }
+function squareToXY(sq, orientation) {
+  const file = sq.charCodeAt(0) - 97;
+  const rank = +sq[1] - 1;
+  return orientation === 'w' ? { x: file, y: 7 - rank } : { x: 7 - file, y: rank };
+}
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* =====================================================
+   AVATARS
+===================================================== */
+function defaultAvatarDataURL() {
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#94a3b8"/><circle cx="50" cy="40" r="18" fill="#fff"/><path d="M20 90 Q50 55 80 90" fill="#fff"/></svg>`);
+}
+function botAvatarDataURL() {
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#475569"/><rect x="25" y="30" width="50" height="45" rx="8" fill="#e2e8f0"/><circle cx="40" cy="50" r="5" fill="#475569"/><circle cx="60" cy="50" r="5" fill="#475569"/><rect x="35" y="62" width="30" height="4" rx="2" fill="#475569"/></svg>`);
+}
+
+/* =====================================================
+   TOASTS / SOUND
+===================================================== */
+function showToast(msg, type = 'info', duration = 2800) {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  $('#toast-container').appendChild(el);
+  setTimeout(() => { el.classList.add('leaving'); setTimeout(() => el.remove(), 300); }, duration);
+}
+
+let audioCtx = null;
+function playSound(type) {
+  if (!state.settings.sound) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    const cfg = {
+      move:    { f: 440, dur: 0.08, vol: 0.10, type: 'sine' },
+      capture: { f: 200, dur: 0.14, vol: 0.15, type: 'triangle' },
+      check:   { f: 800, dur: 0.20, vol: 0.13, type: 'square' },
+      end:     { f: 660, dur: 0.50, vol: 0.15, type: 'sine' },
+    }[type] || { f: 440, dur: 0.1, vol: 0.1, type: 'sine' };
+    osc.type = cfg.type;
+    osc.frequency.setValueAtTime(cfg.f, now);
+    gain.gain.setValueAtTime(cfg.vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + cfg.dur);
+    osc.start(now); osc.stop(now + cfg.dur);
+  } catch {}
+}
+
+/* =====================================================
+   BOARD
+===================================================== */
+function buildBoardSquares() {
+  const board = $('#board');
+  board.innerHTML = '';
+  const ranks = state.orientation === 'w' ? [8,7,6,5,4,3,2,1] : [1,2,3,4,5,6,7,8];
+  const files = state.orientation === 'w'
+    ? ['a','b','c','d','e','f','g','h']
+    : ['h','g','f','e','d','c','b','a'];
+  for (const rank of ranks) {
+    for (const file of files) {
+      const sq = document.createElement('div');
+      sq.className = 'square';
+      sq.dataset.square = file + rank;
+      const fileIdx = file.charCodeAt(0) - 97;
+      const rankIdx = rank - 1;
+      sq.classList.add((fileIdx + rankIdx) % 2 === 0 ? 'dark' : 'light');
+      const showFile = (state.orientation === 'w' && rank === 1) || (state.orientation === 'b' && rank === 8);
+      const showRank = (state.orientation === 'w' && file === 'a') || (state.orientation === 'b' && file === 'h');
+      if (showFile) {
+        const f = document.createElement('span');
+        f.className = 'coord file'; f.textContent = file;
+        sq.appendChild(f);
+      }
+      if (showRank) {
+        const r = document.createElement('span');
+        r.className = 'coord rank'; r.textContent = rank;
+        sq.appendChild(r);
+      }
+      board.appendChild(sq);
+    }
+  }
+}
+
+function initPiecesFromBoard(chess) {
+  const pieces = [];
+  const board = chess.board();
+  let id = 1;
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+    const p = board[r][f];
+    if (!p) continue;
+    pieces.push({ id: id++, type: p.type, color: p.color,
+      square: String.fromCharCode(97 + f) + (8 - r) });
+  }
+  state.pieces = pieces;
+  state.nextPieceId = id;
+}
+
+function applyMoveToPieces(pieces, move) {
+  const newPieces = pieces.map(p => ({ ...p }));
+  const moving = newPieces.find(p => p.square === move.from);
+  if (!moving) return newPieces;
+  if (move.flags.includes('e')) {
+    const epSquare = move.to[0] + move.from[1];
+    const idx = newPieces.findIndex(p => p.square === epSquare);
+    if (idx >= 0) newPieces.splice(idx, 1);
+  } else {
+    const idx = newPieces.findIndex(p => p.square === move.to && p.id !== moving.id);
+    if (idx >= 0) newPieces.splice(idx, 1);
+  }
+  moving.square = move.to;
+  if (move.promotion) moving.type = move.promotion;
+  if (move.flags.includes('k')) {
+    const rook = newPieces.find(p => p.square === 'h' + move.from[1] && p.type === 'r');
+    if (rook) rook.square = 'f' + move.from[1];
+  } else if (move.flags.includes('q')) {
+    const rook = newPieces.find(p => p.square === 'a' + move.from[1] && p.type === 'r');
+    if (rook) rook.square = 'd' + move.from[1];
+  }
+  return newPieces;
+}
+
+function renderPieces(animated = true) {
+  const container = $('#pieces');
+  const useNoAnim = !animated || !state.settings.anim;
+  if (useNoAnim) container.classList.add('no-anim');
+  const existing = new Map();
+  for (const el of container.children) existing.set(el.dataset.id, el);
+  const seen = new Set();
+  for (const p of state.pieces) {
+    let el = existing.get(String(p.id));
+    const isNew = !el;
+    if (isNew) {
+      el = document.createElement('div');
+      el.className = 'piece';
+      el.dataset.id = p.id;
+      el.style.transition = 'none';
+      container.appendChild(el);
+    }
+    const { x, y } = squareToXY(p.square, state.orientation);
+    el.style.transform = `translate(${x * 100}%, ${y * 100}%)`;
+    el.classList.toggle('white', p.color === 'w');
+    el.classList.toggle('black', p.color === 'b');
+    el.classList.remove('captured');
+    el.textContent = PIECE_SYMBOLS[p.type];
+    if (isNew) { void el.offsetWidth; el.style.transition = ''; }
+    seen.add(String(p.id));
+  }
+  for (const [id, el] of existing) {
+    if (!seen.has(id) && !el.classList.contains('captured')) {
+      el.classList.add('captured');
+      setTimeout(() => { if (el.classList.contains('captured')) el.remove(); }, 320);
+    }
+  }
+  if (useNoAnim) { void container.offsetWidth; container.classList.remove('no-anim'); }
+}
+
+function renderHighlights() {
+  $$('.square', $('#board')).forEach(sq =>
+    sq.classList.remove('last', 'selected', 'legal', 'capture', 'check'));
+  if (state.lastMove) {
+    $(`.square[data-square="${state.lastMove.from}"]`)?.classList.add('last');
+    $(`.square[data-square="${state.lastMove.to}"]`)?.classList.add('last');
+  }
+  if (state.selected) $(`.square[data-square="${state.selected}"]`)?.classList.add('selected');
+  if (state.settings.hints) {
+    for (const m of state.legalMoves) {
+      const sq = $(`.square[data-square="${m.to}"]`);
+      sq?.classList.add('legal');
+      if (m.flags.includes('c') || m.flags.includes('e')) sq?.classList.add('capture');
+    }
+  }
+  if (state.viewIndex >= 0 && state.viewIndex < state.snapshots.length) {
+    const snap = state.snapshots[state.viewIndex];
+    if (snap.checkSquare) $(`.square[data-square="${snap.checkSquare}"]`)?.classList.add('check');
+  }
+}
+
+function renderBoard(animated = true) { renderPieces(animated); renderHighlights(); }
+
+function findCheckSquare(chess) {
+  if (!chess.in_check()) return null;
+  const turn = chess.turn();
+  const board = chess.board();
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+    const p = board[r][f];
+    if (p && p.type === 'k' && p.color === turn)
+      return String.fromCharCode(97+f) + (8-r);
+  }
+  return null;
+}
+
+/* =====================================================
+   INTERACTION
+===================================================== */
+function onSquareClick(square) {
+  if (state.gameOver || !state.gameActive) return;
+  if (state.viewIndex !== -1 && state.viewIndex !== state.snapshots.length - 1) {
+    jumpToSnapshot(state.snapshots.length - 1);
+    return;
+  }
+  if (state.mode === 'spectate') return;
+
+  if (state.selected) {
+    const move = state.legalMoves.find(m => m.to === square);
+    if (move) { tryMove(state.selected, square, null); return; }
+  }
+
+  const piece = state.chess.get(square);
+  if (!piece) { state.selected = null; state.legalMoves = []; renderHighlights(); return; }
+
+  const canSelect = state.mode === 'local' || piece.color === state.playerColor;
+  if (!canSelect) return;
+  if (piece.color !== state.chess.turn()) return;
+
+  state.selected = square;
+  state.legalMoves = state.chess.moves({ square, verbose: true });
+  renderHighlights();
+}
+
+function tryMove(from, to, promotion) {
+  if (state.mode === 'bot' && state.chess.turn() !== state.playerColor) return;
+  if (state.mode === 'online' && state.chess.turn() !== state.online.myColor) return;
+  applyMove({ from, to, promotion });
+}
+
+/* =====================================================
+   CORE MOVE
+===================================================== */
+function applyMove(input, opts = {}) {
+  if (state.gameOver || !state.gameActive) return false;
+
+  // Только для локальных действий (не для полученных по сети)
+  if (state.mode === 'online' && !opts.remote && state.chess.turn() !== state.online.myColor) return false;
+
+  if (state.timerRunning) {
+    const now = performance.now();
+    const dt = (now - state.lastTick) / 1000;
+    state.clocks[state.activeColor] -= dt;
+    state.lastTick = now;
+    if (state.clocks[state.activeColor] <= 0) {
+      state.clocks[state.activeColor] = 0;
+      stopTimer();
+      if (state.mode === 'online') sendOnlineMessage({ type: 'timeout' });
+      handleTimeout(state.activeColor);
+      return false;
+    }
+  }
+
+  if (!input.promotion) {
+    const legal = state.chess.moves({ verbose: true });
+    const needsPromo = legal.some(m => m.from === input.from && m.to === input.to && m.promotion);
+    if (needsPromo) {
+      state.promotionPending = { from: input.from, to: input.to };
+      showPromotionModal();
+      return false;
+    }
+  }
+
+  const result = state.chess.move(input);
+  if (!result) return false;
+
+  state.pieces = applyMoveToPieces(state.pieces, result);
+  state.lastMove = { from: result.from, to: result.to };
+  state.selected = null;
+  state.legalMoves = [];
+  state.moveHistory.push(result);
+  if (state.increment) state.clocks[result.color] += state.increment;
+  state.activeColor = state.chess.turn();
+
+  state.snapshots.push({
+    fen: state.chess.fen(),
+    pieces: state.pieces.map(p => ({ ...p })),
+    lastMove: { ...state.lastMove },
+    checkSquare: findCheckSquare(state.chess),
+  });
+  state.viewIndex = state.snapshots.length - 1;
+
+  // Синхронизация хода по сети
+  if (state.mode === 'online' && !opts.remote) {
+    sendOnlineMessage({
+      type: 'move',
+      from: result.from, to: result.to, promotion: result.promotion || null,
+      myTimeLeft: state.clocks[result.color],
+    });
+  }
+
+  if (result.flags.includes('c') || result.flags.includes('e')) playSound('capture');
+  else playSound('move');
+  if (state.chess.in_check()) playSound('check');
+
+  renderBoard(true);
+  renderMoveList();
+  renderClocks();
+  updatePlayerCards();
+
+  if (checkGameEnd()) return true;
+
+  if (state.mode === 'bot' && state.chess.turn() === state.botColor) setTimeout(botMove, 350);
+  if (state.mode === 'spectate') setTimeout(spectateMove, 700);
+  return true;
+}
+
+function checkGameEnd() {
+  if (!state.chess.game_over()) return false;
+  state.gameOver = true;
+  state.gameActive = false;
+  stopTimer();
+
+  let result = 'DRAW';
+  let msg = '';
+  if (state.chess.in_checkmate()) {
+    const winner = state.chess.turn() === 'w' ? 'b' : 'w';
+    result = winner === 'w' ? 'WHITE_WIN' : 'BLACK_WIN';
+    msg = `Мат! ${winner === 'w' ? 'Белые' : 'Чёрные'} победили`;
+    playSound('end');
+  } else if (state.chess.in_stalemate()) msg = 'Пат — ничья';
+  else if (state.chess.in_threefold_repetition()) msg = 'Троекратное повторение — ничья';
+  else if (state.chess.insufficient_material()) msg = 'Недостаточно материала — ничья';
+  else if (state.chess.in_draw()) msg = 'Ничья (правило 50 ходов)';
+
+  showToast(msg, result === 'DRAW' ? 'info' : 'success', 4000);
+  $('#game-status').textContent = msg;
+  finalizeGame(result);
+  return true;
+}
+
+/* =====================================================
+   PROMOTION
+===================================================== */
+function showPromotionModal() {
+  const root = $('#modal-root');
+  root.innerHTML = `
+    <div class="modal-backdrop" id="promo-backdrop">
+      <div class="modal promotion-modal">
+        <h2>Выберите фигуру</h2>
+        <div class="promotion-choices">
+          ${['q','r','b','n'].map(t => `<button data-promote="${t}">${PIECE_SYMBOLS[t]}</button>`).join('')}
+        </div>
+      </div>
+    </div>`;
+  $('#promo-backdrop').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-promote]');
+    if (!btn) return;
+    const pending = state.promotionPending;
+    root.innerHTML = '';
+    state.promotionPending = null;
+    if (pending) applyMove({ from: pending.from, to: pending.to, promotion: btn.dataset.promote });
+  });
+}
+
+/* =====================================================
+   MOVE LIST
+===================================================== */
+function renderMoveList() {
+  const list = $('#move-list');
+  const history = state.moveHistory;
+  list.innerHTML = '';
+  if (history.length === 0) { list.innerHTML = '<div class="empty">Пока нет ходов</div>'; return; }
+  for (let i = 0; i < history.length; i += 2) {
+    const num = document.createElement('div');
+    num.className = 'num';
+    num.textContent = (i / 2 + 1) + '.';
+    list.appendChild(num);
+    for (let j = 0; j < 2; j++) {
+      const idx = i + j;
+      if (idx >= history.length) { list.appendChild(document.createElement('div')); continue; }
+      const m = history[idx];
+      const moveEl = document.createElement('div');
+      moveEl.className = 'mv';
+      if (state.viewIndex === idx + 1) moveEl.classList.add('current');
+      moveEl.textContent = m.san;
+      moveEl.onclick = () => jumpToSnapshot(idx + 1);
+      list.appendChild(moveEl);
+    }
+  }
+  list.scrollTop = list.scrollHeight;
+}
+
+function jumpToSnapshot(index) {
+  if (index < 0 || index >= state.snapshots.length) return;
+  const snap = state.snapshots[index];
+  state.viewIndex = index;
+  state.pieces = snap.pieces.map(p => ({ ...p }));
+  state.lastMove = snap.lastMove ? { ...snap.lastMove } : null;
+  state.selected = null; state.legalMoves = [];
+  $('#pieces').innerHTML = '';
+  renderPieces(false);
+  renderHighlights();
+  renderMoveList();
+}
+
+/* =====================================================
+   CLOCKS
+===================================================== */
+function renderClocks() {
+  const fmt = (s) => {
+    if (s <= 0) return '0:00';
+    const m = Math.floor(s / 60);
+    const sec = Math.floor(s % 60);
+    return `${m}:${sec.toString().padStart(2, '0')}`;
+  };
+  const topColor = state.orientation === 'w' ? 'b' : 'w';
+  const bottomColor = state.orientation === 'w' ? 'w' : 'b';
+  const topEl = $('#top-clock'), botEl = $('#bottom-clock');
+  topEl.textContent = fmt(state.clocks[topColor]);
+  botEl.textContent = fmt(state.clocks[bottomColor]);
+  topEl.classList.toggle('active', state.timerRunning && state.activeColor === topColor);
+  botEl.classList.toggle('active', state.timerRunning && state.activeColor === bottomColor);
+  topEl.classList.toggle('low', state.clocks[topColor] > 0 && state.clocks[topColor] <= 20);
+  botEl.classList.toggle('low', state.clocks[bottomColor] > 0 && state.clocks[bottomColor] <= 20);
+}
+
+function startTimer() {
+  if (state.timerRunning) return;
+  state.timerRunning = true;
+  state.lastTick = performance.now();
+  state.timerInterval = setInterval(tickTimer, 100);
+  renderClocks();
+}
+function stopTimer() {
+  state.timerRunning = false;
+  if (state.timerInterval) clearInterval(state.timerInterval);
+  state.timerInterval = null;
+  renderClocks();
+}
+function tickTimer() {
+  if (!state.timerRunning) return;
+  const now = performance.now();
+  const dt = (now - state.lastTick) / 1000;
+  state.lastTick = now;
+  state.clocks[state.activeColor] -= dt;
+  if (state.clocks[state.activeColor] <= 0) {
+    state.clocks[state.activeColor] = 0;
+    stopTimer();
+    if (state.mode === 'online') sendOnlineMessage({ type: 'timeout' });
+    handleTimeout(state.activeColor);
+    return;
+  }
+  renderClocks();
+}
+
+function handleTimeout(loserColor) {
+  if (state.gameOver) return;
+  state.gameOver = true;
+  state.gameActive = false;
+  const winner = loserColor === 'w' ? 'b' : 'w';
+  const result = winner === 'w' ? 'WHITE_WIN' : 'BLACK_WIN';
+  showToast(`Время вышло! ${winner === 'w' ? 'Белые' : 'Чёрные'} победили`, 'info', 4000);
+  $('#game-status').textContent = 'Поражение по времени';
+  finalizeGame(result);
+}
+
+/* =====================================================
+   PLAYER CARDS
+===================================================== */
+function spectateLevel(color) {
+  return color === 'w' ? state.botLevel : Math.min(state.botLevel + 2, BOT_LEVELS.length - 1);
+}
+
+function updatePlayerCards() {
+  const topColor = state.orientation === 'w' ? 'b' : 'w';
+  const bottomColor = state.orientation === 'w' ? 'w' : 'b';
+  const topName = $('#top-name'), topRating = $('#top-rating'), topAvatar = $('#top-avatar');
+  const botName = $('#bottom-name'), botRating = $('#bottom-rating'), botAvatar = $('#bottom-avatar');
+  const isTopActive = state.timerRunning && state.activeColor === topColor;
+  const isBotActive = state.timerRunning && state.activeColor === bottomColor;
+  $('#player-top').classList.toggle('active', isTopActive);
+  $('#player-bottom').classList.toggle('active', isBotActive);
+
+  const setCard = (n, r, a, name, rating, src) => {
+    n.textContent = name; r.textContent = rating; a.src = src;
+  };
+
+  if (state.mode === 'local') {
+    setCard(topName, topRating, topAvatar, topColor === 'w' ? 'Белые' : 'Чёрные', 'Локальная игра', defaultAvatarDataURL());
+    setCard(botName, botRating, botAvatar, bottomColor === 'w' ? 'Белые' : 'Чёрные', 'Локальная игра', defaultAvatarDataURL());
+  } else if (state.mode === 'spectate') {
+    const wL = BOT_LEVELS[spectateLevel('w')], bL = BOT_LEVELS[spectateLevel('b')];
+    setCard(topName, topRating, topAvatar, `🤖 Bot ${bL.elo}`, `Чёрные · ${bL.name}`, botAvatarDataURL());
+    setCard(botName, botRating, botAvatar, `🤖 Bot ${wL.elo}`, `Белые · ${wL.name}`, botAvatarDataURL());
+  } else if (state.mode === 'online') {
+    const myColor = state.online.myColor || 'w';
+    const opp = state.online.opponent || { username: 'Ожидание...', rating: null, avatar: null };
+    const myRating = state.user.ratings[state.timeCategory]?.value || 1200;
+    const myAvatar = state.user.avatar || defaultAvatarDataURL();
+    const oppAvatar = opp.avatar || defaultAvatarDataURL();
+    const myName = state.user.username;
+    const oppName = opp.username + (opp.country ? ' ' + opp.country : '');
+    const oppRatingStr = opp.rating != null ? `${opp.rating} ЭЛО` : '—';
+
+    if (myColor === topColor) {
+      setCard(topName, topRating, topAvatar, myName, `${myRating} ЭЛО`, myAvatar);
+      setCard(botName, botRating, botAvatar, oppName, oppRatingStr, oppAvatar);
+    } else {
+      setCard(topName, topRating, topAvatar, oppName, oppRatingStr, oppAvatar);
+      setCard(botName, botRating, botAvatar, myName, `${myRating} ЭЛО`, myAvatar);
+    }
+  } else {
+    const botLvl = BOT_LEVELS[state.botLevel];
+    const userRating = state.user.ratings[state.timeCategory].value;
+    const userAvatar = state.user.avatar || defaultAvatarDataURL();
+    if (state.botColor === topColor) {
+      setCard(topName, topRating, topAvatar, `🤖 Bot ${botLvl.elo}`, `${botLvl.name} · ${botLvl.elo} ЭЛО`, botAvatarDataURL());
+      setCard(botName, botRating, botAvatar, state.user.username, `${userRating} ЭЛО`, userAvatar);
+    } else {
+      setCard(topName, topRating, topAvatar, state.user.username, `${userRating} ЭЛО`, userAvatar);
+      setCard(botName, botRating, botAvatar, `🤖 Bot ${botLvl.elo}`, `${botLvl.name} · ${botLvl.elo} ЭЛО`, botAvatarDataURL());
+    }
+  }
+}
+
+/* =====================================================
+   BOT
+===================================================== */
+function evaluateBoard(chess) {
+  let score = 0;
+  const board = chess.board();
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+    const p = board[r][f];
+    if (!p) continue;
+    const base = PIECE_VALUES[p.type];
+    const t = PST[p.type];
+    const bonus = t ? t[p.color === 'w' ? r : 7 - r][f] : 0;
+    score += (p.color === 'w' ? 1 : -1) * (base + bonus);
+  }
+  return score;
+}
+function minimax(chess, depth, alpha, beta, maximizing) {
+  if (depth === 0 || chess.game_over()) {
+    if (chess.in_checkmate()) return maximizing ? -100000 : 100000;
+    if (chess.in_draw() || chess.in_stalemate() || chess.in_threefold_repetition()) return 0;
+    return evaluateBoard(chess);
+  }
+  const moves = chess.moves();
+  if (maximizing) {
+    let best = -Infinity;
+    for (const m of moves) {
+      chess.move(m);
+      const val = minimax(chess, depth - 1, alpha, beta, false);
+      chess.undo();
+      if (val > best) best = val;
+      if (best > alpha) alpha = best;
+      if (beta <= alpha) break;
+    }
+    return best;
+  } else {
+    let best = Infinity;
+    for (const m of moves) {
+      chess.move(m);
+      const val = minimax(chess, depth - 1, alpha, beta, true);
+      chess.undo();
+      if (val < best) best = val;
+      if (best < beta) beta = best;
+      if (beta <= alpha) break;
+    }
+    return best;
+  }
+}
+function getBotMove(chess, levelIndex) {
+  const cfg = BOT_LEVELS[Math.min(levelIndex, BOT_LEVELS.length - 1)];
+  const moves = chess.moves({ verbose: true });
+  if (moves.length === 0) return null;
+  if (Math.random() < cfg.blunder) return moves[Math.floor(Math.random() * moves.length)];
+  for (let i = moves.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [moves[i], moves[j]] = [moves[j], moves[i]];
+  }
+  const isWhite = chess.turn() === 'w';
+  let bestMove = moves[0], bestEval = isWhite ? -Infinity : Infinity;
+  for (const m of moves) {
+    chess.move(m);
+    const val = minimax(chess, Math.max(0, cfg.depth - 1), -Infinity, Infinity, !isWhite);
+    chess.undo();
+    if (isWhite ? val > bestEval : val < bestEval) { bestEval = val; bestMove = m; }
+  }
+  return bestMove;
+}
+function botMove() {
+  if (state.gameOver || !state.gameActive) return;
+  if (state.chess.turn() !== state.botColor) return;
+  $('#thinking-overlay').classList.add('show');
+  requestAnimationFrame(() => {
+    setTimeout(() => {
+      try {
+        const move = getBotMove(state.chess, state.botLevel);
+        if (move) applyMove(move);
+      } finally { $('#thinking-overlay').classList.remove('show'); }
+    }, 50);
+  });
+}
+function spectateMove() {
+  if (state.gameOver || !state.gameActive || state.mode !== 'spectate') return;
+  const color = state.chess.turn();
+  const lvl = spectateLevel(color);
+  setTimeout(() => {
+    try {
+      const move = getBotMove(state.chess, lvl);
+      if (move) applyMove(move);
+    } catch {}
+  }, 50);
+}
+
+/* =====================================================
+   ELO
+===================================================== */
+function calcEloDelta(userRating, oppRating, score, gamesPlayed) {
+  const K = gamesPlayed < 30 ? 40 : userRating < 2400 ? 20 : 10;
+  const expected = 1 / (1 + Math.pow(10, (oppRating - userRating) / 400));
+  return Math.round(K * (score - expected));
+}
+
+/* =====================================================
+   GAME START
+===================================================== */
+function resetGameState() {
+  state.chess = new Chess();
+  state.moveHistory = [];
+  state.selected = null; state.legalMoves = []; state.lastMove = null;
+  state.gameOver = false; state.gameActive = false;
+  state.promotionPending = null;
+  state.snapshots = []; state.viewIndex = -1;
+  stopTimer();
+
+  const tc = TIME_CONTROLS[state.timeCategory] || TIME_CONTROLS.blitz;
+  state.clocks = { w: tc.initial, b: tc.initial };
+  state.increment = tc.increment;
+  state.activeColor = 'w';
+
+  initPiecesFromBoard(state.chess);
+  buildBoardSquares();
+  $('#pieces').innerHTML = '';
+  renderPieces(false);
+  renderHighlights();
+  renderClocks();
+  renderMoveList();
+  updatePlayerCards();
+  $('#game-status').textContent = 'Партия началась';
+
+  state.snapshots.push({
+    fen: state.chess.fen(),
+    pieces: state.pieces.map(p => ({ ...p })),
+    lastMove: null, checkSquare: null,
+  });
+  state.viewIndex = 0;
+  state.gameActive = true;
+  startTimer();
+
+  if (state.mode === 'bot' && state.botColor === 'w') setTimeout(botMove, 600);
+  if (state.mode === 'spectate') setTimeout(spectateMove, 600);
+  if (state.mode === 'online') {
+    $('#chat-panel').classList.add('visible');
+    $('#online-info-panel').style.display = 'block';
+    updateConnBadge();
+  } else {
+    $('#chat-panel').classList.remove('visible');
+    $('#online-info-panel').style.display = 'none';
+  }
+}
+
+function startBotGame() {
+  disconnectOnline();
+  const levelStr = $('#bot-level').value;
+  const timeStr = $('#time-control').value;
+  const tc = TIME_CONTROLS[timeStr];
+  const userRating = state.user.ratings[tc.category].value;
+  const available = BOT_LEVELS.map((b, i) => ({ ...b, index: i }))
+    .filter(b => b.elo <= userRating + 200);
+  const maxIndex = available.length > 0 ? available[available.length - 1].index : 0;
+  let selected = parseInt(levelStr, 10);
+  if (isNaN(selected)) selected = 0;
+  let levelIdx = Math.min(selected, maxIndex);
+  if (levelIdx !== selected) {
+    showToast(`Максимальный доступный уровень: ${BOT_LEVELS[levelIdx].elo} ЭЛО`, 'info');
+    $('#bot-level').value = String(levelIdx);
+  }
+  state.mode = 'bot';
+  state.botLevel = levelIdx;
+  state.botColor = 'b';
+  state.playerColor = 'w';
+  state.orientation = 'w';
+  state.timeCategory = tc.category;
+  showPage('play');
+  resetGameState();
+  showToast(`Партия с ботом ${BOT_LEVELS[levelIdx].elo} ЭЛО · ${tc.name}`, 'info');
+}
+
+function startLocalGame() {
+  disconnectOnline();
+  state.mode = 'local';
+  state.botLevel = 0;
+  state.playerColor = 'w';
+  state.orientation = 'w';
+  state.timeCategory = $('#time-control').value;
+  showPage('play');
+  resetGameState();
+  showToast('Локальная игра. Ходят белые.', 'info');
+}
+
+function startSpectate() {
+  disconnectOnline();
+  state.mode = 'spectate';
+  state.botLevel = 5;
+  state.playerColor = 'w';
+  state.orientation = 'w';
+  state.timeCategory = 'rapid';
+  showPage('play');
+  resetGameState();
+  showToast('Наблюдение: бот 1800 vs бот 2200', 'info');
+}
+
+/* =====================================================
+   ONLINE — CONNECTION
+===================================================== */
+const PEER_CONFIG = {
+  debug: 0,
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+    ],
+  },
+};
+
+function genRoomId() {
+  const chars = 'abcdefghijkmnpqrstuvwxyz0123456789';
+  let s = '';
+  for (let i = 0; i < 6; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return 'chess-' + s;
+}
+
+function showOnlineStatus(title, text, showCode = false, code = '') {
+  $('#online-lobby').style.display = 'none';
+  $('#online-status').style.display = 'block';
+  $('#online-status-title').textContent = title;
+  $('#online-status-text').textContent = text;
+  if (showCode) {
+    $('#online-room-code').style.display = 'block';
+    $('#room-code-display').textContent = code;
+    state.online.roomId = code;
+  } else {
+    $('#online-room-code').style.display = 'none';
+  }
+}
+function hideOnlineStatus() {
+  $('#online-lobby').style.display = 'block';
+  $('#online-status').style.display = 'none';
+}
+
+function createRoom() {
+  disconnectOnline();
+  const roomId = genRoomId();
+  state.online.role = 'host';
+  state.online.roomId = roomId;
+  const peer = new Peer(roomId, PEER_CONFIG);
+  state.online.peer = peer;
+
+  showOnlineStatus('Ожидание соперника...',
+    'Отправьте другу код или ссылку. Игра начнётся автоматически.', true, roomId);
+
+  peer.on('open', () => {
+    console.log('[peer] host ready', roomId);
+  });
+  peer.on('connection', (conn) => {
+    if (state.online.conn) { try { conn.close(); } catch {} return; }
+    setupConnection(conn, 'host');
+  });
+  peer.on('error', (err) => {
+    console.error('[peer] error', err);
+    showToast('Ошибка соединения: ' + err.type, 'error');
+    hideOnlineStatus();
+  });
+}
+
+function joinRoom(roomId) {
+  if (!roomId || !roomId.startsWith('chess-')) {
+    showToast('Некорректный код комнаты', 'error');
+    return;
+  }
+  disconnectOnline();
+  state.online.role = 'guest';
+  state.online.roomId = roomId;
+  showOnlineStatus('Подключение...', 'Устанавливаем связь с комнатой ' + roomId, false);
+
+  const peer = new Peer(PEER_CONFIG);
+  state.online.peer = peer;
+
+  peer.on('open', () => {
+    const conn = peer.connect(roomId, { reliable: true });
+    conn.on('open', () => {
+      setupConnection(conn, 'guest');
+    });
+    conn.on('error', (err) => {
+      showToast('Не удалось подключиться: ' + err.type, 'error');
+      hideOnlineStatus();
+    });
+  });
+  peer.on('error', (err) => {
+    console.error('[peer] error', err);
+    if (err.type === 'peer-unavailable') {
+      showToast('Комната не найдена или уже занята', 'error');
+    } else {
+      showToast('Ошибка: ' + err.type, 'error');
+    }
+    hideOnlineStatus();
+  });
+}
+
+/* ---- ИСПРАВЛЕНО: hello отправляется сразу, если conn.open; обработчики data вешаются до hello ---- */
+function setupConnection(conn, role) {
+  state.online.conn = conn;
+  state.online.role = role;
+  state.online.connected = true;
+
+  // 1) Сначала вешаем обработчики — чтобы не потерять быстрый ответ
+  conn.on('data', (data) => {
+    try { handleOnlineMessage(data); }
+    catch (e) { console.error('Message error', e); }
+  });
+  conn.on('close', () => onOnlineDisconnect('Соединение закрыто'));
+  conn.on('error', (err) => onOnlineDisconnect('Ошибка: ' + (err.type || err.message || err)));
+
+  // 2) Отправляем hello — сразу, если канал уже открыт
+  const sendHello = () => {
+    sendOnlineMessage({
+      type: 'hello',
+      user: {
+        username: state.user.username,
+        rating: state.user.ratings[state.timeCategory]?.value || 1200,
+        avatar: state.user.avatar,
+        country: state.user.country,
+      },
+    });
+    if (role === 'host') {
+      showOnlineStatus('Соперник подключился!',
+        'Отправляем стартовую позицию...', false);
+    }
+  };
+
+  if (conn.open) sendHello();
+  else conn.on('open', sendHello);
+
+  updateConnBadge();
+}
+
+function sendOnlineMessage(msg) {
+  if (!state.online.conn || !state.online.conn.open) return;
+  try { state.online.conn.send(msg); }
+  catch (e) { console.error('Send error', e); }
+}
+
+function disconnectOnline() {
+  if (state.online.conn) { try { state.online.conn.close(); } catch {} }
+  if (state.online.peer) { try { state.online.peer.destroy(); } catch {} }
+  state.online.conn = null;
+  state.online.peer = null;
+  state.online.connected = false;
+  state.online.role = null;
+  state.online.myColor = null;
+  state.online.opponent = null;
+  state.online.rematchOffered = false;
+  $('#chat-messages').innerHTML = '';
+  updateConnBadge();
+  hideOnlineStatus();
+}
+
+/* ---- ИСПРАВЛЕНО: stopTimer() до confirm ---- */
+function onOnlineDisconnect(reason) {
+  if (!state.online.connected) return;
+  state.online.connected = false;
+  updateConnBadge();
+  showToast('Соперник отключился: ' + reason, 'error', 5000);
+  if (state.mode === 'online' && !state.gameOver) {
+    stopTimer();
+    setTimeout(() => {
+      if (state.gameOver) return;
+      if (confirm('Соперник отключился. Присвоить вам победу?')) {
+        const myColor = state.online.myColor || 'w';
+        state.gameOver = true;
+        state.gameActive = false;
+        stopTimer();
+        const result = myColor === 'w' ? 'WHITE_WIN' : 'BLACK_WIN';
+        finalizeGame(result);
+      }
+    }, 100);
+  }
+}
+
+function updateConnBadge() {
+  const badge = $('#conn-badge');
+  if (!badge) return;
+  if (state.online.connected) {
+    badge.className = 'online-badge connected';
+    badge.textContent = 'Подключено';
+  } else if (state.online.peer && !state.online.peer.destroyed) {
+    badge.className = 'online-badge connecting';
+    badge.textContent = 'Соединение...';
+  } else {
+    badge.className = 'online-badge disconnected';
+    badge.textContent = 'Не подключено';
+  }
+  const details = $('#conn-details');
+  if (details && state.online.role) {
+    const role = state.online.role === 'host' ? 'Хост' : 'Гость';
+    const color = state.online.myColor === 'w' ? 'белые' : state.online.myColor === 'b' ? 'чёрные' : '—';
+    details.textContent = `${role} · ваши цвет: ${color} · комната: ${state.online.roomId || '—'}`;
+  }
+}
+
+/* =====================================================
+   ONLINE — MESSAGES
+   ИСПРАВЛЕНО: рукопожатие hello -> start -> ready (без гонки)
+===================================================== */
+function handleOnlineMessage(msg) {
+  if (!msg || typeof msg !== 'object') return;
+  switch (msg.type) {
+    case 'hello':
+      state.online.opponent = msg.user;
+      if (state.online.role === 'host') {
+        const guestColor = Math.random() < 0.5 ? 'w' : 'b';
+        const hostColor = guestColor === 'w' ? 'b' : 'w';
+        state.online.myColor = hostColor;
+        state.timeCategory = $('#online-tc')?.value || state.timeCategory;
+        sendOnlineMessage({
+          type: 'start',
+          yourColor: guestColor,
+          timeControl: state.timeCategory,
+          hostUser: {
+            username: state.user.username,
+            rating: state.user.ratings[state.timeCategory]?.value || 1200,
+            avatar: state.user.avatar,
+            country: state.user.country,
+          },
+        });
+        // НЕ стартуем здесь — ждём 'ready' от гостя
+      }
+      updateConnBadge();
+      break;
+
+    case 'start':
+      state.online.myColor = msg.yourColor;
+      state.online.opponent = msg.hostUser;
+      state.timeCategory = msg.timeControl || 'blitz';
+      sendOnlineMessage({ type: 'ready' }); // подтверждаем готовность
+      beginOnlineGame();
+      updateConnBadge();
+      break;
+
+    case 'ready':
+      // Хост: гость готов — стартуем
+      beginOnlineGame();
+      break;
+
+    case 'move':
+      handleRemoteMove(msg);
+      break;
+
+    case 'chat':
+      appendChat(msg.text, false);
+      break;
+
+    case 'resign':
+      if (!state.gameOver) {
+        const result = state.online.myColor === 'w' ? 'WHITE_WIN' : 'BLACK_WIN';
+        state.gameOver = true; state.gameActive = false; stopTimer();
+        showToast('Соперник сдался. Вы победили!', 'success', 4000);
+        finalizeGame(result);
+      }
+      break;
+
+    case 'draw-offer':
+      if (!state.gameOver && confirm('Соперник предлагает ничью. Принять?')) {
+        sendOnlineMessage({ type: 'draw-accept' });
+        state.gameOver = true; state.gameActive = false; stopTimer();
+        showToast('Ничья по согласию', 'info');
+        finalizeGame('DRAW');
+      } else {
+        sendOnlineMessage({ type: 'draw-decline' });
+      }
+      break;
+
+    case 'draw-accept':
+      if (!state.gameOver) {
+        state.gameOver = true; state.gameActive = false; stopTimer();
+        showToast('Ничья по согласию', 'info');
+        finalizeGame('DRAW');
+      }
+      break;
+
+    case 'draw-decline':
+      showToast('Соперник отклонил ничью', 'info');
+      break;
+
+    case 'rematch-offer':
+      if (confirm('Соперник предлагает реванш. Принять?')) {
+        sendOnlineMessage({ type: 'rematch-accept' });
+        // НЕ стартуем — ждём rematch-ready от инициатора
+      }
+      break;
+
+    case 'rematch-accept':
+      // Мы инициатор: соперник согласился — теперь стартуем оба
+      sendOnlineMessage({ type: 'rematch-ready' });
+      startOnlineRematch();
+      break;
+
+    case 'rematch-ready':
+      // Мы приняли: инициатор готов — стартуем
+      startOnlineRematch();
+      break;
+
+    case 'timeout':
+      if (!state.gameOver) {
+        const result = state.online.myColor === 'w' ? 'WHITE_WIN' : 'BLACK_WIN';
+        state.gameOver = true; state.gameActive = false; stopTimer();
+        showToast('У соперника вышло время. Вы победили!', 'success', 4000);
+        finalizeGame(result);
+      }
+      break;
+  }
+}
+
+function handleRemoteMove(msg) {
+  if (state.gameOver || !state.gameActive) return;
+  if (state.chess.turn() === state.online.myColor) {
+    console.warn('Received move on my turn — desync');
+    onOnlineDisconnect('Расхождение ходов');
+    return;
+  }
+
+  const moverColor = state.chess.turn();
+
+  if (state.timerRunning) {
+    const now = performance.now();
+    const dt = (now - state.lastTick) / 1000;
+    state.clocks[state.activeColor] -= dt;
+    state.lastTick = now;
+  }
+
+  if (typeof msg.myTimeLeft === 'number') {
+    state.clocks[moverColor] = msg.myTimeLeft;
+  }
+
+  const result = state.chess.move({
+    from: msg.from, to: msg.to, promotion: msg.promotion || undefined,
+  });
+  if (!result) {
+    showToast('Невалидный ход от соперника — соединение разорвано', 'error', 5000);
+    onOnlineDisconnect('Невалидный ход');
+    return;
+  }
+
+  state.pieces = applyMoveToPieces(state.pieces, result);
+  state.lastMove = { from: result.from, to: result.to };
+  state.moveHistory.push(result);
+  if (state.increment) state.clocks[result.color] += state.increment;
+  state.activeColor = state.chess.turn();
+
+  state.snapshots.push({
+    fen: state.chess.fen(),
+    pieces: state.pieces.map(p => ({ ...p })),
+    lastMove: { ...state.lastMove },
+    checkSquare: findCheckSquare(state.chess),
+  });
+  state.viewIndex = state.snapshots.length - 1;
+
+  if (result.flags.includes('c') || result.flags.includes('e')) playSound('capture');
+  else playSound('move');
+  if (state.chess.in_check()) playSound('check');
+
+  renderBoard(true);
+  renderMoveList();
+  renderClocks();
+  updatePlayerCards();
+
+  checkGameEnd();
+}
+
+/* =====================================================
+   ONLINE — START / FINISH
+===================================================== */
+function beginOnlineGame() {
+  state.mode = 'online';
+  state.playerColor = state.online.myColor;
+  state.orientation = state.online.myColor;
+  showPage('play');
+  resetGameState();
+  showToast('Онлайн-партия началась!', 'success', 3000);
+  updateConnBadge();
+}
+
+function startOnlineRematch(initiatedByMe) {
+  state.online.myColor = state.online.myColor === 'w' ? 'b' : 'w';
+  state.playerColor = state.online.myColor;
+  state.orientation = state.online.myColor;
+  resetGameState();
+  showToast('Реванш начался', 'info');
+}
+
+function finalizeGame(result) {
+  if (state.mode === 'bot') {
+    finalizeBotGame(result);
+  } else if (state.mode === 'online') {
+    finalizeOnlineGame(result);
+  }
+}
+
+function finalizeBotGame(result) {
+  const category = state.timeCategory;
+  const rating = state.user.ratings[category];
+  const botElo = BOT_LEVELS[state.botLevel].elo;
+  let score = 0.5;
+  if (result === 'WHITE_WIN') score = state.playerColor === 'w' ? 1 : 0;
+  else if (result === 'BLACK_WIN') score = state.playerColor === 'b' ? 1 : 0;
+  const before = rating.value;
+  const delta = calcEloDelta(before, botElo, score, rating.games);
+  rating.value = Math.max(100, before + delta);
+  rating.games += 1;
+  updateUserStats(score);
+  saveUser();
+  showResultModal(result, delta, rating.value, 'bot');
+}
+
+function finalizeOnlineGame(result) {
+  const myColor = state.online.myColor || 'w';
+  const opp = state.online.opponent || {};
+  const oppRating = opp.rating || 1200;
+  const category = state.timeCategory;
+  const rating = state.user.ratings[category];
+
+  let score = 0.5;
+  if (result === 'WHITE_WIN') score = myColor === 'w' ? 1 : 0;
+  else if (result === 'BLACK_WIN') score = myColor === 'b' ? 1 : 0;
+
+  const before = rating.value;
+  const delta = calcEloDelta(before, oppRating, score, rating.games);
+  rating.value = Math.max(100, before + delta);
+  rating.games += 1;
+  updateUserStats(score);
+  saveUser();
+  showResultModal(result, delta, rating.value, 'online');
+}
+
+function updateUserStats(score) {
+  if (score === 1) {
+    state.user.wins++;
+    state.user.streak = state.user.streak >= 0 ? state.user.streak + 1 : 1;
+  } else if (score === 0) {
+    state.user.losses++;
+    state.user.streak = state.user.streak <= 0 ? state.user.streak - 1 : -1;
+  } else {
+    state.user.draws++;
+    state.user.streak = 0;
+  }
+  if (Math.abs(state.user.streak) > Math.abs(state.user.bestStreak))
+    state.user.bestStreak = state.user.streak;
+  const rating = state.user.ratings[state.timeCategory];
+  state.user.ratingHistory.push({ rating: rating.value, delta: 0, date: Date.now() });
+  if (state.user.ratingHistory.length > 100) state.user.ratingHistory.shift();
+  state.user.games.unshift({
+    result: score === 1 ? 'WIN' : score === 0 ? 'LOSS' : 'DRAW',
+    category: state.timeCategory,
+    date: Date.now(),
+    pgn: state.chess.pgn(),
+  });
+  if (state.user.games.length > 50) state.user.games.pop();
+}
+
+function showResultModal(result, delta, newRating, kind) {
+  const myColor = kind === 'online' ? (state.online.myColor || 'w') : state.playerColor;
+  const isWin = (result === 'WHITE_WIN' && myColor === 'w') || (result === 'BLACK_WIN' && myColor === 'b');
+  const isDraw = result === 'DRAW';
+  const title = isDraw ? 'Ничья' : isWin ? 'Победа!' : 'Поражение';
+  const emoji = isDraw ? '🤝' : isWin ? '🎉' : '😔';
+  const deltaClass = delta > 0 ? 'positive' : delta < 0 ? 'negative' : 'neutral';
+  const deltaSign = delta > 0 ? '+' : '';
+
+  const rematchBtn = kind === 'online'
+    ? `<button class="primary" onclick="closeModal();sendOnlineMessage({type:'rematch-offer'});showToast('Предложение реванша отправлено','info')">Реванш</button>`
+    : `<button class="primary" onclick="closeModal();startBotGame()">Ещё партия</button>`;
+
+  $('#modal-root').innerHTML = `
+    <div class="modal-backdrop">
+      <div class="modal result-modal">
+        <div style="font-size:56px">${emoji}</div>
+        <div class="result-title">${title}</div>
+        <div class="result-delta ${deltaClass}">${deltaSign}${delta}</div>
+        <div style="color:var(--text-muted)">Новый рейтинг: <b>${newRating}</b></div>
+        <div class="actions" style="justify-content:center;margin-top:24px">
+          ${rematchBtn}
+          <button onclick="closeModal()">Закрыть</button>
+        </div>
+      </div>
+    </div>`;
+}
+function closeModal() { $('#modal-root').innerHTML = ''; state.promotionPending = null; }
+
+/* =====================================================
+   CHAT
+===================================================== */
+function appendChat(text, isMine) {
+  const container = $('#chat-messages');
+  if (!container) return;
+  const div = document.createElement('div');
+  div.className = 'chat-msg' + (isMine ? ' mine' : '');
+  const who = isMine ? 'Вы' : (state.online.opponent?.username || 'Соперник');
+  div.innerHTML = `<span class="who">${escapeHtml(who)}</span>${escapeHtml(text)}`;
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+}
+
+function sendChat() {
+  const input = $('#chat-input');
+  const text = input.value.trim();
+  if (!text) return;
+  sendOnlineMessage({ type: 'chat', text });
+  appendChat(text, true);
+  input.value = '';
+}
+
+/* =====================================================
+   ONLINE — QUICK MATCH
+   ИСПРАВЛЕНО: let settle вместо const settle (был TypeError)
+===================================================== */
+let matchmakerAbort = false;
+
+async function quickMatch() {
+  const tc = $('#online-tc').value;
+  state.timeCategory = tc;
+  const myRating = state.user.ratings[tc]?.value || 1200;
+  const bucket = Math.floor(myRating / 200);
+  matchmakerAbort = false;
+
+  showOnlineStatus('Поиск соперника...', `Ищем игрока с рейтингом ${bucket*200}–${bucket*200+199} в режиме ${TIME_CONTROLS[tc].name}`, false);
+
+  const slotNow = Math.floor(Date.now() / 10000);
+  for (let offset = 0; offset < 6; offset++) {
+    if (matchmakerAbort) { hideOnlineStatus(); return; }
+    const slot = slotNow + offset;
+    const id = `chessmm-${tc}-${bucket}-${slot}`;
+    const result = await tryMatchSlot(id, tc);
+    if (result === 'playing' || result === 'hosting') return;
+  }
+  showToast('Соперник не найден. Попробуйте позже или создайте приватную комнату.', 'info', 5000);
+  hideOnlineStatus();
+}
+
+function tryMatchSlot(id, tc) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let settle = (val) => { if (!settled) { settled = true; resolve(val); } }; // let, не const
+
+    const hostPeer = new Peer(id, PEER_CONFIG);
+    let hostTimeout = setTimeout(() => {
+      if (!settled) {
+        try { hostPeer.destroy(); } catch {}
+        settle('timeout');
+      }
+    }, 7000);
+
+    hostPeer.on('open', () => {
+      showOnlineStatus('Ожидание соперника...', 'Вы в лобби, ждём подключения до 7 секунд...', false);
+      state.online.peer = hostPeer;
+      state.online.role = 'host';
+      state.online.roomId = id;
+      hostPeer.on('connection', (conn) => {
+        clearTimeout(hostTimeout);
+        state.timeCategory = tc;
+        setupConnection(conn, 'host');
+        settle('playing');
+      });
+    });
+
+    hostPeer.on('error', (err) => {
+      clearTimeout(hostTimeout);
+      try { hostPeer.destroy(); } catch {}
+      if (err.type === 'unavailable-id') {
+        attemptJoinSlot(id, tc).then((r) => settle(r === 'joined' ? 'playing' : 'timeout'));
+      } else {
+        settle('timeout');
+      }
+    });
+
+    const checkAbort = setInterval(() => {
+      if (matchmakerAbort && !settled) {
+        clearInterval(checkAbort);
+        clearTimeout(hostTimeout);
+        try { hostPeer.destroy(); } catch {}
+        settle('timeout');
+      }
+    }, 500);
+
+    const origSettle = settle;
+    settle = (v) => { clearInterval(checkAbort); origSettle(v); };
+  });
+}
+
+function attemptJoinSlot(id, tc) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const settle = (val) => { if (!settled) { settled = true; resolve(val); } };
+    const guestPeer = new Peer(PEER_CONFIG);
+    const timeout = setTimeout(() => {
+      try { guestPeer.destroy(); } catch {}
+      settle('failed');
+    }, 5000);
+
+    guestPeer.on('open', () => {
+      const conn = guestPeer.connect(id, { reliable: true });
+      state.online.peer = guestPeer;
+      state.online.role = 'guest';
+      state.online.roomId = id;
+      conn.on('open', () => {
+        clearTimeout(timeout);
+        state.timeCategory = tc;
+        setupConnection(conn, 'guest');
+        settle('joined');
+      });
+      conn.on('error', () => { clearTimeout(timeout); try { guestPeer.destroy(); } catch {} settle('failed'); });
+    });
+    guestPeer.on('error', () => { clearTimeout(timeout); try { guestPeer.destroy(); } catch {} settle('failed'); });
+  });
+}
+
+/* =====================================================
+   PROFILE / CHART
+===================================================== */
+function renderProfile() {
+  const u = state.user;
+  $('#profile-name').textContent = u.username;
+  $('#profile-country').textContent = u.country;
+  $('#profile-bio').textContent = u.bio || 'Нажмите «Редактировать», чтобы заполнить профиль';
+  $('#profile-avatar').src = u.avatar || defaultAvatarDataURL();
+  $('#home-name').textContent = u.username;
+
+  $('#stat-games').textContent = u.wins + u.losses + u.draws;
+  $('#stat-wins').textContent = u.wins;
+  $('#stat-losses').textContent = u.losses;
+  $('#stat-draws').textContent = u.draws;
+  $('#stat-streak').textContent = u.bestStreak;
+
+  const rg = $('#ratings-grid');
+  rg.innerHTML = '';
+  const names = { bullet: 'Пуля', blitz: 'Блиц', rapid: 'Рапид', classical: 'Классика' };
+  for (const cat of Object.keys(names)) {
+    const r = u.ratings[cat];
+    const card = document.createElement('div');
+    card.className = 'rating-card';
+    card.innerHTML = `
+      <div class="rc-name">${names[cat]}</div>
+      <div class="rc-value">${r.value}</div>
+      <div class="rc-games">${r.games} партий</div>`;
+    rg.appendChild(card);
+  }
+  renderRatingChart();
+}
+
+function renderRatingChart() {
+  const svg = $('#rating-chart');
+  const data = state.user.ratingHistory.slice(-30);
+  svg.innerHTML = '';
+  if (data.length < 2) {
+    svg.innerHTML = `<text x="300" y="100" text-anchor="middle">Недостаточно данных для графика</text>`;
+    return;
+  }
+  const W = 600, H = 200, P = 20;
+  const min = Math.min(...data.map(d => d.rating));
+  const max = Math.max(...data.map(d => d.rating));
+  const range = max - min || 100;
+  const points = data.map((d, i) => ({
+    x: P + (i / (data.length - 1)) * (W - P * 2),
+    y: H - P - ((d.rating - min) / range) * (H - P * 2),
+    rating: d.rating,
+  }));
+  const pathD = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ');
+  const areaD = pathD + ` L${points[points.length-1].x},${H-P} L${points[0].x},${H-P} Z`;
+  svg.innerHTML = `
+    <line x1="${P}" y1="${H-P}" x2="${W-P}" y2="${H-P}" class="axis"/>
+    <path d="${areaD}" class="area"/>
+    <path d="${pathD}" class="line"/>
+    ${points.map(p => `<circle cx="${p.x}" cy="${p.y}" r="2" class="dot"/>`).join('')}
+    <text x="${P}" y="${H-4}">${data[0].rating}</text>
+    <text x="${W-P}" y="${H-4}" text-anchor="end">${data[data.length-1].rating}</text>`;
+}
+
+/* =====================================================
+   PROFILE EDITOR
+===================================================== */
+function openProfileEditor() {
+  $('#modal-root').innerHTML = `
+    <div class="modal-backdrop">
+      <div class="modal">
+        <h2>Редактировать профиль</h2>
+        <div style="display:flex;flex-direction:column;gap:14px;margin-top:16px">
+          <div>
+            <label style="font-size:12px;color:var(--text-muted)">Никнейм</label>
+            <input id="edit-name" value="${escapeHtml(state.user.username)}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--text)" maxlength="24">
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--text-muted)">Страна</label>
+            <select id="edit-country" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--text)">
+              ${COUNTRIES.map(c => `<option ${c===state.user.country?'selected':''}>${c}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--text-muted)">Био</label>
+            <textarea id="edit-bio" rows="3" maxlength="200" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--text);font-family:inherit">${escapeHtml(state.user.bio)}</textarea>
+          </div>
+        </div>
+        <div class="actions">
+          <button onclick="closeModal()">Отмена</button>
+          <button class="primary" onclick="saveProfileEdit()">Сохранить</button>
+        </div>
+      </div>
+    </div>`;
+}
+function saveProfileEdit() {
+  const name = $('#edit-name').value.trim();
+  if (!name) { showToast('Введите никнейм', 'error'); return; }
+  if (!/^[\wА-Яа-яЁё\s-]{2,24}$/.test(name)) { showToast('Никнейм: 2–24 символа', 'error'); return; }
+  state.user.username = name;
+  state.user.country = $('#edit-country').value;
+  state.user.bio = $('#edit-bio').value;
+  saveUser();
+  renderProfile();
+  closeModal();
+  showToast('Профиль сохранён', 'success');
+}
+
+/* =====================================================
+   AVATAR CROPPER
+===================================================== */
+let cropState = { img: null, scale: 1, ox: 0, oy: 0, vw: 0, dragging: false, sx: 0, sy: 0 };
+
+function openAvatarCropper() {
+  $('#modal-root').innerHTML = `
+    <div class="modal-backdrop">
+      <div class="modal">
+        <h2>Новый аватар</h2>
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <input type="file" id="avatar-file" accept="image/jpeg,image/png,image/webp" style="padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2)">
+          <div class="crop-viewport" id="crop-viewport">
+            <img id="crop-img" style="display:none">
+            <div class="crop-mask"></div>
+          </div>
+          <div id="crop-controls" style="display:none">
+            <label style="font-size:12px;color:var(--text-muted)">Масштаб</label>
+            <input type="range" id="crop-zoom" min="0.3" max="3" step="0.05" value="1" style="width:100%">
+          </div>
+        </div>
+        <div class="actions">
+          <button onclick="closeModal()">Отмена</button>
+          <button class="primary" id="crop-save" disabled>Сохранить</button>
+        </div>
+      </div>
+    </div>`;
+  initCropper();
+}
+function initCropper() {
+  cropState = { img: null, scale: 1, ox: 0, oy: 0, vw: 0, dragging: false, sx: 0, sy: 0 };
+  const fileInput = $('#avatar-file'), img = $('#crop-img');
+  const viewport = $('#crop-viewport'), zoom = $('#crop-zoom'), saveBtn = $('#crop-save');
+  fileInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (!['image/jpeg','image/png','image/webp'].includes(file.type)) { showToast('JPG/PNG/WebP', 'error'); return; }
+    if (file.size > 5 * 1024 * 1024) { showToast('Макс 5 МБ', 'error'); return; }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      img.src = ev.target.result;
+      img.style.display = 'block';
+      const vw = viewport.clientWidth;
+      img.onload = () => {
+        const baseScale = Math.max(vw / img.naturalWidth, vw / img.naturalHeight);
+        cropState.scale = baseScale;
+        cropState.ox = (vw - img.naturalWidth * baseScale) / 2;
+        cropState.oy = (vw - img.naturalHeight * baseScale) / 2;
+        cropState.img = img; cropState.vw = vw;
+        applyCrop();
+        $('#crop-controls').style.display = 'block';
+        saveBtn.disabled = false;
+      };
+    };
+    reader.readAsDataURL(file);
+  });
+  zoom.addEventListener('input', () => {
+    if (!cropState.img) return;
+    const vw = cropState.vw;
+    const prevScale = cropState.scale;
+    const newScale = Math.max(vw / img.naturalWidth, vw / img.naturalHeight) * parseFloat(zoom.value);
+    const cx = vw / 2, cy = vw / 2;
+    cropState.ox = cx - (cx - cropState.ox) * (newScale / prevScale);
+    cropState.oy = cy - (cy - cropState.oy) * (newScale / prevScale);
+    cropState.scale = newScale;
+    applyCrop();
+  });
+  viewport.addEventListener('pointerdown', (e) => {
+    if (!cropState.img) return;
+    cropState.dragging = true;
+    cropState.sx = e.clientX - cropState.ox;
+    cropState.sy = e.clientY - cropState.oy;
+    viewport.setPointerCapture(e.pointerId);
+  });
+  viewport.addEventListener('pointermove', (e) => {
+    if (!cropState.dragging) return;
+    cropState.ox = e.clientX - cropState.sx;
+    cropState.oy = e.clientY - cropState.sy;
+    applyCrop();
+  });
+  viewport.addEventListener('pointerup', () => { cropState.dragging = false; });
+  saveBtn.addEventListener('click', () => {
+    if (!cropState.img) return;
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size; canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#888';
+    ctx.fillRect(0, 0, size, size);
+    const ratio = size / cropState.vw;
+    ctx.drawImage(cropState.img, cropState.ox * ratio, cropState.oy * ratio,
+      cropState.img.naturalWidth * cropState.scale * ratio,
+      cropState.img.naturalHeight * cropState.scale * ratio);
+    try { state.user.avatar = canvas.toDataURL('image/webp', 0.9); }
+    catch { state.user.avatar = canvas.toDataURL('image/png'); }
+    saveUser();
+    renderProfile();
+    updatePlayerCards();
+    closeModal();
+    showToast('Аватар обновлён', 'success');
+  });
+}
+function applyCrop() {
+  if (!cropState.img) return;
+  const img = cropState.img;
+  img.style.transformOrigin = '0 0';
+  img.style.width = img.naturalWidth + 'px';
+  img.style.height = img.naturalHeight + 'px';
+  img.style.transform = `translate(${cropState.ox}px, ${cropState.oy}px) scale(${cropState.scale})`;
+}
+
+/* =====================================================
+   LEADERBOARD / SETTINGS
+===================================================== */
+function generateMockLeaderboard(category) {
+  const names = ['Magnus','Hikaru','Ding','Ian','Fabiano','Anish','Wesley','Levon','Sergey','Maxime',
+    'Teimour','Radoslaw','Alireza','Nodirbek','Gukesh','Rameshbabu','Jorden','Vincent','David','Peter'];
+  const list = names.map((n, i) => ({
+    name: n + Math.floor(Math.random() * 100),
+    rating: 2800 - i * 25 + Math.floor(Math.random() * 40) - 20,
+    games: 100 + Math.floor(Math.random() * 400), isMe: false, avatar: null,
+  }));
+  list.push({ name: state.user.username, rating: state.user.ratings[category].value,
+    games: state.user.ratings[category].games, isMe: true, avatar: state.user.avatar });
+  list.sort((a, b) => b.rating - a.rating);
+  return list.slice(0, 100);
+}
+function renderLeaderboard() {
+  const category = $('#lb-category').value;
+  const list = generateMockLeaderboard(category);
+  const body = $('#lb-body');
+  body.innerHTML = '';
+  list.forEach((p, i) => {
+    const tr = document.createElement('tr');
+    if (p.isMe) tr.className = 'me';
+    tr.innerHTML = `
+      <td class="lb-rank">${i + 1}</td>
+      <td><div class="lb-user"><img src="${p.avatar || defaultAvatarDataURL()}" alt="">
+        <span>${escapeHtml(p.name)}${p.isMe ? ' <b style="color:var(--accent)">(вы)</b>' : ''}</span></div></td>
+      <td><b>${p.rating}</b></td>
+      <td>${p.games}</td>`;
+    body.appendChild(tr);
+  });
+}
+function applyTheme() {
+  document.documentElement.setAttribute('data-theme', state.settings.theme);
+  $('#theme-toggle').textContent = state.settings.theme === 'dark' ? '☀️' : '🌙';
+  $('#set-theme').checked = state.settings.theme === 'dark';
+}
+function applySkin() {
+  const skin = SKINS[state.settings.boardSkin] || SKINS.classic;
+  document.documentElement.style.setProperty('--sq-light', skin.light);
+  document.documentElement.style.setProperty('--sq-dark', skin.dark);
+  $$('#skin-choices .skin-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.skin === state.settings.boardSkin));
+}
+function renderSkinChoices() {
+  const wrap = $('#skin-choices');
+  wrap.innerHTML = '';
+  for (const [key, skin] of Object.entries(SKINS)) {
+    const btn = document.createElement('button');
+    btn.className = 'skin-btn';
+    btn.dataset.skin = key;
+    btn.innerHTML = `
+      <div class="cell" style="background:${skin.light}"></div>
+      <div class="cell" style="background:${skin.dark}"></div>
+      <div class="cell" style="background:${skin.dark}"></div>
+      <div class="cell" style="background:${skin.light}"></div>`;
+    btn.onclick = () => { state.settings.boardSkin = key; saveSettings(); applySkin(); };
+    wrap.appendChild(btn);
+  }
+}
+function renderSettings() {
+  applyTheme(); applySkin(); renderSkinChoices();
+  $('#set-sound').checked = state.settings.sound;
+  $('#set-hints').checked = state.settings.hints;
+  $('#set-anim').checked = state.settings.anim;
+}
+
+/* =====================================================
+   NAV
+===================================================== */
+function showPage(name) {
+  if (state.page === 'play' && state.mode === 'online' && name !== 'play' && state.gameActive && !state.gameOver) {
+    if (!confirm('Вы в онлайн-партии. Покинуть?')) return;
+    sendOnlineMessage({ type: 'resign' });
+    state.gameOver = true; state.gameActive = false; stopTimer();
+  }
+  state.page = name;
+  $$('.page').forEach(p => p.classList.toggle('active', p.dataset.page === name));
+  $$('#main-nav button').forEach(b => b.classList.toggle('active', b.dataset.pageBtn === name));
+  if (name === 'profile') renderProfile();
+  if (name === 'leaderboard') renderLeaderboard();
+  if (name === 'settings') renderSettings();
+  if (name === 'play') { renderClocks(); updatePlayerCards(); }
+  if (name === 'online' && !state.online.connected) hideOnlineStatus();
+}
+
+/* =====================================================
+   INIT
+===================================================== */
+function init() {
+  state.settings = loadSettings();
+  state.user = loadUser();
+  applyTheme(); applySkin();
+
+  const bl = $('#bot-level');
+  bl.innerHTML = BOT_LEVELS.map((b, i) =>
+    `<option value="${i}" ${i===4?'selected':''}>${b.name} · ${b.elo} ЭЛО</option>`).join('');
+
+  $$('#main-nav button').forEach(b => b.onclick = () => showPage(b.dataset.pageBtn));
+  $('#theme-toggle').onclick = () => {
+    state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+    saveSettings(); applyTheme();
+  };
+
+  $('#board').addEventListener('click', (e) => {
+    const sq = e.target.closest('.square');
+    if (sq) onSquareClick(sq.dataset.square);
+  });
+
+  $('#btn-new-game').onclick = () => {
+    if (state.mode === 'online') {
+      if (confirm('Покинуть онлайн-партию?')) {
+        sendOnlineMessage({ type: 'resign' });
+        state.gameOver = true; state.gameActive = false; stopTimer();
+        disconnectOnline();
+        showPage('online');
+      }
+      return;
+    }
+    if (state.mode === 'local') startLocalGame();
+    else if (state.mode === 'spectate') startSpectate();
+    else startBotGame();
+  };
+
+  $('#btn-flip').onclick = () => {
+    state.orientation = state.orientation === 'w' ? 'b' : 'w';
+    buildBoardSquares();
+    $('#pieces').innerHTML = '';
+    renderPieces(false); renderHighlights(); renderClocks(); updatePlayerCards();
+  };
+
+  $('#btn-resign').onclick = () => {
+    if (state.mode === 'spectate') { showToast('В режиме наблюдения нельзя сдаться', 'info'); return; }
+    if (!state.gameActive || state.gameOver) return;
+    if (!confirm('Сдаться?')) return;
+    state.gameOver = true; state.gameActive = false; stopTimer();
+    if (state.mode === 'online') {
+      sendOnlineMessage({ type: 'resign' });
+      const result = state.online.myColor === 'w' ? 'BLACK_WIN' : 'WHITE_WIN';
+      showToast('Вы сдались', 'error');
+      finalizeGame(result);
+    } else {
+      const loser = state.mode === 'local' ? state.chess.turn() : state.playerColor;
+      const winner = loser === 'w' ? 'b' : 'w';
+      const result = winner === 'w' ? 'WHITE_WIN' : 'BLACK_WIN';
+      showToast('Вы сдались', 'error');
+      finalizeGame(result);
+    }
+  };
+
+  $('#btn-draw').onclick = () => {
+    if (state.mode === 'spectate') { showToast('Недоступно', 'info'); return; }
+    if (!state.gameActive || state.gameOver) return;
+    if (state.mode === 'online') {
+      sendOnlineMessage({ type: 'draw-offer' });
+      showToast('Предложение ничьей отправлено', 'info');
+      return;
+    }
+    if (state.mode === 'bot') {
+      if (Math.abs(evaluateBoard(state.chess)) > 300) { showToast('Бот отказался', 'info'); return; }
+    }
+    if (!confirm('Предложить ничью?')) return;
+    state.gameOver = true; state.gameActive = false; stopTimer();
+    showToast('Ничья по согласию', 'info');
+    finalizeGame('DRAW');
+  };
+
+  $('#btn-undo').onclick = () => {
+    if (state.mode !== 'local') { showToast('Отмена только в локальной игре', 'info'); return; }
+    if (!state.gameActive || state.gameOver) return;
+    if (state.moveHistory.length === 0) return;
+    const undone = state.chess.undo();
+    if (!undone) return;
+    state.moveHistory.pop();
+    if (state.snapshots.length > 1) state.snapshots.pop();
+    state.viewIndex = state.snapshots.length - 1;
+    state.activeColor = state.chess.turn();
+    state.lastMove = null; state.selected = null; state.legalMoves = [];
+    initPiecesFromBoard(state.chess);
+    $('#pieces').innerHTML = '';
+    renderPieces(false); renderHighlights(); renderMoveList();
+    renderClocks(); updatePlayerCards();
+  };
+
+  // Online UI
+  $('#btn-create-room').onclick = () => createRoom();
+  $('#btn-join-room').onclick = () => {
+    const id = $('#join-room-input').value.trim().toLowerCase();
+    if (!id) { showToast('Введите код', 'error'); return; }
+    joinRoom(id);
+  };
+  $('#join-room-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('#btn-join-room').click();
+  });
+  $('#btn-quick-match').onclick = () => quickMatch();
+  $('#btn-cancel-search').onclick = () => {
+    matchmakerAbort = true;
+    disconnectOnline();
+    hideOnlineStatus();
+  };
+  $('#btn-copy-code').onclick = () => {
+    navigator.clipboard.writeText(state.online.roomId || '').then(() =>
+      showToast('Код скопирован', 'success'));
+  };
+  $('#btn-copy-link').onclick = () => {
+    const url = location.origin + location.pathname + '#room=' + (state.online.roomId || '');
+    navigator.clipboard.writeText(url).then(() => showToast('Ссылка скопирована', 'success'));
+  };
+
+  // Chat
+  $('#chat-send').onclick = sendChat;
+  $('#chat-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') sendChat();
+  });
+
+  // Profile
+  $('#edit-profile-btn').onclick = openProfileEditor;
+  $('#change-avatar-btn').onclick = openAvatarCropper;
+  $('#lb-category').onchange = renderLeaderboard;
+
+  // Settings
+  $('#set-theme').onchange = (e) => {
+    state.settings.theme = e.target.checked ? 'dark' : 'light';
+    saveSettings(); applyTheme();
+  };
+  $('#set-sound').onchange = (e) => { state.settings.sound = e.target.checked; saveSettings(); };
+  $('#set-hints').onchange = (e) => { state.settings.hints = e.target.checked; saveSettings(); renderHighlights(); };
+  $('#set-anim').onchange = (e) => { state.settings.anim = e.target.checked; saveSettings(); };
+  $('#reset-btn').onclick = () => {
+    if (!confirm('Сбросить весь прогресс?')) return;
+    localStorage.removeItem('chess.user');
+    localStorage.removeItem('chess.settings');
+    location.reload();
+  };
+
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+  if (location.hash.startsWith('#room=')) {
+    const roomId = location.hash.slice(6);
+    setTimeout(() => {
+      if (confirm(`Присоединиться к комнате ${roomId}?`)) {
+        showPage('online');
+        joinRoom(roomId);
+      }
+      history.replaceState(null, '', location.pathname);
+    }, 500);
+  }
+
+  renderProfile();
+  updatePlayerCards();
+  renderClocks();
+}
+
+window.showPage = showPage;
+window.startBotGame = startBotGame;
+window.startLocalGame = startLocalGame;
+window.startSpectate = startSpectate;
+window.closeModal = closeModal;
+window.saveProfileEdit = saveProfileEdit;
+window.sendOnlineMessage = sendOnlineMessage;
+
+init();
+</script>
+</body>
+</html>
